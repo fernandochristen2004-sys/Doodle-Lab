@@ -1,0 +1,43 @@
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+npm-debug.log*
+
+# Data + training artifacts (too big for git)
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+ml/checkpoints/
+wandb/
+*.pt
+*.pth
+*.ckpt
+*.npy
+*.npz
+*.ndjson
