@@ -1,0 +1,86 @@
+"""Render the downloaded strokes into a train/val/test image dataset.
+
+Reads every data/raw/*.ndjson file (one category each), renders each drawing
+with ml/src/render.py, splits each category 80/10/10 into train/val/test, and
+saves everything to one compressed .npz file.
+
+Usage (from the repo root):
+    python ml/scripts/prepare_data.py                     # all drawings
+    python ml/scripts/prepare_data.py --per-class 500     # small quick test
+"""
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "ml" / "src"))  # so we can import render.py
+from render import IMAGE_SIZE, render_strokes  # noqa: E402
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Render strokes into an image dataset.")
+    parser.add_argument("--raw", type=Path, default=REPO_ROOT / "data" / "raw")
+    parser.add_argument("--out", type=Path, default=None,
+                        help="output .npz (default data/processed/quickdraw_<size>px.npz)")
+    parser.add_argument("--size", type=int, default=IMAGE_SIZE)
+    parser.add_argument("--per-class", type=int, default=None,
+                        help="use only the first N drawings per category")
+    parser.add_argument("--val-frac", type=float, default=0.1)
+    parser.add_argument("--test-frac", type=float, default=0.1)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+
+    files = sorted(args.raw.glob("*.ndjson"))
+    if not files:
+        sys.exit(f"No .ndjson files in {args.raw}. Run ml/scripts/download.py first.")
+    classes = [f.stem.replace("_", " ") for f in files]
+    out = args.out or REPO_ROOT / "data" / "processed" / f"quickdraw_{args.size}px.npz"
+
+    rng = np.random.default_rng(args.seed)
+    split_x = {"train": [], "val": [], "test": []}
+    split_y = {"train": [], "val": [], "test": []}
+
+    print(f"Rendering {len(classes)} categories at {args.size}x{args.size}")
+    for label, path in enumerate(files):
+        start = time.time()
+        with path.open(encoding="utf-8") as f:
+            drawings = [json.loads(line)["drawing"] for line in f]
+        if args.per_class:
+            drawings = drawings[: args.per_class]
+
+        images = np.stack([render_strokes(d, size=args.size) for d in drawings])
+
+        # Split this category on its own, so every split has the same class balance
+        order = rng.permutation(len(images))
+        n_test = int(len(images) * args.test_frac)
+        n_val = int(len(images) * args.val_frac)
+        parts = {
+            "test": order[:n_test],
+            "val": order[n_test:n_test + n_val],
+            "train": order[n_test + n_val:],
+        }
+        for split, idx in parts.items():
+            split_x[split].append(images[idx])
+            split_y[split].append(np.full(len(idx), label, dtype=np.int64))
+
+        print(f"  {classes[label]:<16} {len(images):,} drawings in {time.time() - start:.0f}s")
+
+    arrays = {}
+    for split in ("train", "val", "test"):
+        arrays[f"X_{split}"] = np.concatenate(split_x[split])
+        arrays[f"y_{split}"] = np.concatenate(split_y[split])
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out, classes=np.array(classes), **arrays)
+
+    sizes = ", ".join(f"{s} {len(arrays['y_' + s]):,}" for s in ("train", "val", "test"))
+    print(f"Saved {out} ({out.stat().st_size / 1e6:.0f} MB): {sizes}")
+
+
+if __name__ == "__main__":
+    main()
