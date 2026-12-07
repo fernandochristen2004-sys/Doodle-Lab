@@ -22,3 +22,6 @@ PyTorch · ONNX Runtime Web · Next.js · TypeScript · Matter.js · FastAPI · 
 
 ## Privacy
 No accounts and no personal data. Drawings are only saved anonymously when you create a challenge link.
+
+## Data
+Sketch training data from Google Creative Lab's [Quick, Draw! dataset](https://github.com/googlecreativelab/quickdraw-dataset), licensed under CC BY 4.0.
