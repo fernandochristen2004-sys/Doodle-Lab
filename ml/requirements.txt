@@ -1,0 +1,4 @@
+# Local data prep + previews. (Colab already has these; training extras are added later.)
+numpy
+pillow
+matplotlib
