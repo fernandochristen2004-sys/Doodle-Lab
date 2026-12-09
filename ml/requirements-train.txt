@@ -1,0 +1,6 @@
+# Training + export (run on Colab; torch is preinstalled there)
+-r requirements.txt
+torch
+wandb
+onnx
+onnxruntime
