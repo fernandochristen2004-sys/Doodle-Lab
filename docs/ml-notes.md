@@ -1,6 +1,6 @@
 # ML experiment log
 
-## Run 1: baseline-28px (Day 3)
+## Run 1: baseline-28px
 
 Notebook: `ml/notebooks/doodle_lab_train.ipynb` (W&B run `baseline-28px-v2`)
 
@@ -25,3 +25,11 @@ Notes:
 - These numbers are on Quick, Draw! data. Real player drawings will be measured separately in Week 4.
 
 Next experiments: 64px input, wider model (--width 48), stroke augmentation.
+
+## Export to ONNX
+
+- Exported `best.pt` (epoch 15) to `frontend/public/models/sketch_cnn.onnx`: 1.16 MB, opset 17, dynamic batch size
+- ONNX vs PyTorch on all 36,000 test drawings: identical predictions (100.00%), max logit difference 1.7e-05
+- ONNX test accuracy: 97.24% top-1, 99.69% top-3 (same as PyTorch)
+- Python CPU inference (onnxruntime): 0.33 ms median per drawing. Browser timing comes on Day 6.
+- 24 parity samples (2 per class, 24/24 correct) saved for testing the TypeScript renderer
