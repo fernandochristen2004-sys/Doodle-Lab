@@ -1,0 +1,55 @@
+{
+  "model_file": "sketch_cnn.onnx",
+  "classes": [
+    "airplane",
+    "bicycle",
+    "cannon",
+    "car",
+    "circle",
+    "helicopter",
+    "hot air balloon",
+    "line",
+    "parachute",
+    "skateboard",
+    "truck",
+    "zigzag"
+  ],
+  "input": {
+    "name": "pixels",
+    "shape": [
+      1,
+      1,
+      28,
+      28
+    ],
+    "dtype": "float32",
+    "range": "0-255, ink = 255, background = 0"
+  },
+  "output": {
+    "name": "logits",
+    "note": "raw logits; apply softmax for probabilities"
+  },
+  "render": {
+    "image_size": 28,
+    "scale": 8,
+    "padding": 2,
+    "line_width": 1.75
+  },
+  "source": {
+    "checkpoint_epoch": 15,
+    "val_acc": 0.9725555555555555,
+    "params": 288428,
+    "width": 32
+  },
+  "verification": {
+    "onnx_test_top1": 0.9723888888888889,
+    "onnx_test_top3": 0.9969166666666667,
+    "torch_test_top1": 0.9723888888888889,
+    "max_abs_logit_diff": 1.71661376953125e-05,
+    "prediction_agreement": 1.0,
+    "test_size": 36000,
+    "python_cpu_latency_ms_median": 0.3313999914098531
+  },
+  "opset": 17,
+  "size_mb": 1.156
+}
