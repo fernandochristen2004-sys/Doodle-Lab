@@ -1,29 +1,34 @@
 """Turn Quick, Draw!-style strokes into small grayscale images.
 
-A drawing's a list of strokes, each stroke being [xs, ys] (extra entries such
+A drawing is a list of strokes, each stroke being [xs, ys] (extra entries such
 as timestamps are ignored). Every drawing is normalized the same way, no matter
 where or how big it was drawn:
 
     1. find the bounding box of all points
     2. scale it so the longest side fills the image (minus padding), keeping aspect ratio
     3. center it
-    4. draw the strokes at 8x resolution with round caps and joins
-    5. shrink to the final size by averaging 8x8 pixel blocks (smooth, anti-aliased lines)
+    4. rasterize the strokes at 8x resolution: a high-res pixel is ink if its center
+       is within LINE_WIDTH/2 of any stroke segment (this gives round caps and joins)
+    5. shrink to the final size: each final pixel = share of inked high-res pixels
+       in its 8x8 block, scaled to 0-255 with integer rounding
 
 Output: uint8 array of shape (size, size), background 0 and ink 255.
 
-IMPORTANT: the browser uses a TypeScript port of this exact procedure, so the
-model sees player drawings the same way it saw training drawings. If you change
-a constant or a step here, change it there too.
+Why not use a drawing library (PIL, HTML canvas)? Their line drawing and
+anti-aliasing differ between libraries and browsers, so the browser could never
+reproduce the training images exactly. This algorithm is plain arithmetic, so
+the TypeScript port (frontend/src/ml/render.ts) produces identical pixels.
+If you change a constant or a step here, change it there too.
 """
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
-from PIL import Image, ImageDraw
 
 IMAGE_SIZE = 28    # final image is IMAGE_SIZE x IMAGE_SIZE pixels
-SCALE = 8          # draw at 8x resolution, then average 8x8 blocks
+SCALE = 8          # rasterize at 8x resolution, then average 8x8 blocks
 PADDING = 2        # empty border, in final-image pixels
 LINE_WIDTH = 1.75  # stroke thickness, in final-image pixels
 
@@ -39,29 +44,49 @@ def render_strokes(
     if not points:
         return np.zeros((size, size), dtype=np.uint8)
 
-    pts = np.asarray(points, dtype=np.float64)
-    mins = pts.min(axis=0)
-    extent = pts.max(axis=0) - mins          # (width, height) of the drawing
-    longest = extent.max()
+    min_x = float(min(p[0] for p in points))
+    min_y = float(min(p[1] for p in points))
+    width = float(max(p[0] for p in points)) - min_x
+    height = float(max(p[1] for p in points)) - min_y
+    longest = max(width, height)
 
     hi_res = size * SCALE
     box = (size - 2 * padding) * SCALE       # space available for the drawing
     scale = box / longest if longest > 0 else 1.0
-    offset = (hi_res - extent * scale) / 2 - mins * scale  # centers the drawing
+    off_x = (hi_res - width * scale) / 2 - min_x * scale   # centers the drawing
+    off_y = (hi_res - height * scale) / 2 - min_y * scale
+    radius = line_width * SCALE / 2
+    r2 = radius * radius
 
-    width_px = line_width * SCALE
-    radius = width_px / 2
+    ink = np.zeros((hi_res, hi_res), dtype=bool)
+    centers = np.arange(hi_res, dtype=np.float64) + 0.5   # pixel centers
 
-    canvas = Image.new("L", (hi_res, hi_res), 0)
-    draw = ImageDraw.Draw(canvas)
     for stroke in strokes:
-        xy = [(x * scale + offset[0], y * scale + offset[1])
-              for x, y in zip(stroke[0], stroke[1])]
+        xy = [(x * scale + off_x, y * scale + off_y) for x, y in zip(stroke[0], stroke[1])]
         if not xy:
             continue
-        if len(xy) > 1:
-            draw.line(xy, fill=255, width=round(width_px), joint="curve")
-        for x, y in (xy[0], xy[-1]):  # round caps at both ends (also draws single dots)
-            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
+        segments = list(zip(xy[:-1], xy[1:])) if len(xy) > 1 else [(xy[0], xy[0])]
+        for (ax, ay), (bx, by) in segments:
+            # only test pixels near this segment
+            x0 = max(0, math.floor(min(ax, bx) - radius))
+            x1 = min(hi_res - 1, math.ceil(max(ax, bx) + radius))
+            y0 = max(0, math.floor(min(ay, by) - radius))
+            y1 = min(hi_res - 1, math.ceil(max(ay, by) + radius))
+            if x0 > x1 or y0 > y1:
+                continue
+            px = centers[x0:x1 + 1][None, :]
+            py = centers[y0:y1 + 1][:, None]
+            dx, dy = bx - ax, by - ay
+            len2 = dx * dx + dy * dy
+            if len2 > 0:
+                t = ((px - ax) * dx + (py - ay) * dy) / len2
+                t = np.minimum(np.maximum(t, 0.0), 1.0)   # closest point on the segment
+            else:
+                t = 0.0                                   # a single dot
+            ex = px - ax - t * dx
+            ey = py - ay - t * dy
+            ink[y0:y1 + 1, x0:x1 + 1] |= (ex * ex + ey * ey) <= r2
 
-    return np.asarray(canvas.reduce(SCALE), dtype=np.uint8)
+    counts = ink.reshape(size, SCALE, size, SCALE).sum(axis=(1, 3), dtype=np.int64)
+    block = SCALE * SCALE
+    return ((counts * 255 + block // 2) // block).astype(np.uint8)
