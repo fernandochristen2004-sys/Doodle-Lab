@@ -36,19 +36,19 @@
     "line_width": 1.75
   },
   "source": {
-    "checkpoint_epoch": 15,
-    "val_acc": 0.9725555555555555,
+    "checkpoint_epoch": 14,
+    "val_acc": 0.9727777777777777,
     "params": 288428,
     "width": 32
   },
   "verification": {
-    "onnx_test_top1": 0.9723888888888889,
-    "onnx_test_top3": 0.9969166666666667,
-    "torch_test_top1": 0.9723888888888889,
-    "max_abs_logit_diff": 1.71661376953125e-05,
+    "onnx_test_top1": 0.97225,
+    "onnx_test_top3": 0.9970277777777777,
+    "torch_test_top1": 0.97225,
+    "max_abs_logit_diff": 1.9073486328125e-05,
     "prediction_agreement": 1.0,
     "test_size": 36000,
-    "python_cpu_latency_ms_median": 0.3313999914098531
+    "python_cpu_latency_ms_median": 0.3600000054575503
   },
   "opset": 17,
   "size_mb": 1.156
