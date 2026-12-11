@@ -45,7 +45,9 @@ drawings and on 24 real parity samples (Vitest). TypeScript renders a drawing in
 - ONNX test accuracy: 97.22% top-1, 99.70% top-3 (same as PyTorch)
 - Python CPU inference (onnxruntime): 0.36 ms median per drawing (browser timing measured separately)
 - 24 parity samples (2 per class): 24/24 correct
-
+- Browser inference (ONNX Runtime Web, WebAssembly, 1 thread, production build, my laptop):
+  ~2.5 ms median, 95th percentile 2.9–3.7 ms (200 runs after 20 warm-ups, several repeats)
+  
 **Notes:**
 - Mild overfitting: train acc reached 99.3% while val loss flattened after epoch ~9.
   Candidate fix: stroke augmentation.
@@ -53,6 +55,8 @@ drawings and on 24 real parity samples (Vitest). TypeScript renders a drawing in
   Treated as one class, accuracy would be ~98.1%.
 - Balloon/parachute confusion is high-cost (opposite behaviors). Plan: when the
   model isn't confident, let the player pick from the top-2 guesses.
+- Smaller two-way confusions: cannon <-> skateboard (1.4% / 1.7%) and line <-> zigzag (0.7% each).
+  Line/zigzag is rare but high-cost in the game (ramp vs spring).
 - These numbers are on Quick, Draw! data. Accuracy on real player drawings will be
   measured separately.
 
