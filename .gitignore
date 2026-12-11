@@ -28,6 +28,7 @@ out/
 .vercel/
 *.tsbuildinfo
 npm-debug.log*
+frontend/public/ort/
 
 # Data + training artifacts (too big for git)
 data/raw/*
