@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import DrawingCanvas from "@/components/DrawingCanvas";
 import PixelPreview from "@/components/PixelPreview";
 import Predictions from "@/components/Predictions";
+import TestKit from "@/components/TestKit";
 import type { Prediction, SketchClassifier } from "@/ml/classifier";
 import { IMAGE_SIZE, renderStrokes, type Stroke } from "@/ml/render";
 
@@ -105,6 +106,9 @@ export default function Home() {
               Clear
             </button>
           </div>
+          {status === "ready" && (
+            <TestKit strokes={strokes} predictions={predictions} onSaved={() => updateStrokes([])} />
+          )}
         </div>
 
         <div className="flex min-w-80 flex-col gap-6">
