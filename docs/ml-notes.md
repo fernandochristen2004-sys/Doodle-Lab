@@ -3,6 +3,7 @@
 ## Current model
 
 `render-v2-28px` (Run 2): **97.2% top-1, 99.7% top-3** on 36,000 test drawings.
+On 62 of my own drawings: **88.7% top-1, 96.8% top-3** (see "Evaluation on my own drawings").
 Exported to `frontend/public/models/sketch_cnn.onnx`.
 Notebook: `ml/notebooks/doodle_lab_train.ipynb`.
 
@@ -47,7 +48,7 @@ drawings and on 24 real parity samples (Vitest). TypeScript renders a drawing in
 - 24 parity samples (2 per class): 24/24 correct
 - Browser inference (ONNX Runtime Web, WebAssembly, 1 thread, production build, my laptop):
   ~2.5 ms median, 95th percentile 2.9–3.7 ms (200 runs after 20 warm-ups, several repeats)
-  
+
 **Notes:**
 - Mild overfitting: train acc reached 99.3% while val loss flattened after epoch ~9.
   Candidate fix: stroke augmentation.
@@ -57,8 +58,7 @@ drawings and on 24 real parity samples (Vitest). TypeScript renders a drawing in
   model isn't confident, let the player pick from the top-2 guesses.
 - Smaller two-way confusions: cannon <-> skateboard (1.4% / 1.7%) and line <-> zigzag (0.7% each).
   Line/zigzag is rare but high-cost in the game (ramp vs spring).
-- These numbers are on Quick, Draw! data. Accuracy on real player drawings will be
-  measured separately.
+- These numbers are on Quick, Draw! data. For real drawings, see "Evaluation on my own drawings" below.
 
 **Lesson:** preprocessing must be identical in training and production. Test it
 with exact parity tests instead of assuming it.
@@ -78,8 +78,41 @@ Used PIL to draw strokes, which the browser can't reproduce exactly (see Run 2).
 
 ---
 
+## Evaluation on my own drawings
+
+62 drawings by me (about 5 per object, drawn quickly, like a player would), labeled with the
+test kit in the app and scored with `ml/scripts/eval_drawings.py` on the exported ONNX model
+(Run 2). File: `data/eval/my_drawings.json`. Grid: `docs/images/my_drawings_eval.png`.
+
+- **Top-1: 88.7% (55/62), top-3: 96.8% (60/62)** vs 97.2% / 99.7% on the Quick, Draw! test set
+- Excluding "ball" (circle): 94.6% (53/56)
+- Python agrees with the browser's prediction on 62/62 drawings (parity holds on real drawings)
+- Per object: every object 5/5 (car 6/6) except circle 2/6, truck 3/5, skateboard 4/5
+- Mistakes (true -> predicted, confidence):
+  - circle -> parachute x4 (39%, 54%, 84%, 97%): all were balls with patterns inside
+    (soccer ball, beach ball). Plain circles were 2/2 correct.
+  - truck -> car x2 (59%, 98%)
+  - skateboard -> cannon x1 (78%)
+
+**Cause of the ball errors:** a label mismatch. The game shows this object as "ball", so
+people draw real balls, but the training class is Quick, Draw! "circle" (plain circles). A
+round shape with lines inside looks like a parachute canopy to the model.
+
+**Other findings:**
+- The other 3 mistakes match the confusion matrix (truck/car, skateboard/cannon), so the
+  test-set analysis predicted behavior on new drawings.
+- 3 of the 7 mistakes had confidence < 70%, so the "is it X or Y?" prompt would catch them.
+- 62 drawings is a small sample: an early sanity check, not a final number. The real
+  measurement will use player drawings.
+
+**Fix planned:** add Quick, Draw! "soccer ball" and "basketball" as extra training data
+mapped to "ball".
+
+---
+
 ## Next experiments
 
+- Add Quick, Draw! "soccer ball" + "basketball" as extra training data for "ball"
 - 64x64 input (detailed drawings like bicycles smudge at 28x28)
 - Wider model (`--width 48`)
 - Stroke augmentation (jitter, rotation, dropped strokes) to reduce overfitting
