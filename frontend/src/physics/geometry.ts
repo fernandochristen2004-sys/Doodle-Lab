@@ -82,3 +82,90 @@ export function isClosed(points: Point[]): boolean {
   const size = Math.max(box.width, box.height);
   return size > 0 && gap <= Math.max(10, 0.2 * size);
 }
+
+/**
+ * Does a drawing look like a ramp: one open, long, fairly straight stroke?
+ * Used together with the classifier's "line" label, because the classifier
+ * can't see size (every drawing is scaled up to fill its 28x28 image), so a
+ * tiny scribble can also be called "line".
+ */
+export function isLineLike(strokes: Point[][], minLengthPx = 40): boolean {
+  if (strokes.length !== 1) return false;
+  const points = strokes[0];
+  if (points.length < 2 || isClosed(points)) return false;
+  const straightDistance = distance(points[0], points[points.length - 1]);
+  if (straightDistance < minLengthPx) return false;
+  // A wobbly hand-drawn line is up to ~1.5x longer than the straight distance between its ends
+  return pathLength(points) <= 1.5 * straightDistance;
+}
+
+/** The point on segment a-b closest to p. */
+export function closestPointOnSegment(p: Point, a: Point, b: Point): Point {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return [a[0], a[1]];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+  return [a[0] + t * dx, a[1] + t * dy];
+}
+
+/**
+ * Turn a stroke that comes back to where it started into a clean closed loop,
+ * or return null if it doesn't come back (a "C", a line).
+ *
+ * Kids rarely close shapes exactly: they stop a little short of the start, or
+ * draw PAST it (crossing the first edge, or running along it). So instead of
+ * only comparing the two end points, this looks along the last third of the
+ * stroke for the place that comes closest to the starting point and cuts the
+ * stroke there, which drops any overshoot. Then it does the same for the
+ * beginning, in case the stroke started past where it ends.
+ */
+export function closeLoop(points: Point[], minGap = 10): Point[] | null {
+  if (points.length < 4) return null;
+  const box = boundingBox(points);
+  const maxGap = Math.max(minGap, 0.2 * Math.max(box.width, box.height));
+
+  const cutEnd = (pts: Point[]): Point[] | null => {
+    const n = pts.length;
+    const from = Math.max(1, Math.floor(n * 0.66) - 1); // segments in the last third
+    let best = -1;
+    let bestPoint: Point = pts[n - 1];
+    let bestDist = Infinity;
+    for (let i = from; i < n - 1; i++) {
+      const q = closestPointOnSegment(pts[0], pts[i], pts[i + 1]);
+      const d = distance(q, pts[0]);
+      if (d < bestDist - 1e-9) {
+        bestDist = d;
+        best = i;
+        bestPoint = q;
+      }
+    }
+    if (best < 0 || bestDist > maxGap) return null; // never comes back to the start
+    return [...pts.slice(0, best + 1), bestPoint];
+  };
+
+  const endCut = cutEnd(points);
+  if (!endCut) return null;
+  // Same for the beginning: run the stroke backwards and cut where it meets the (new) end
+  const bothCut = cutEnd(endCut.slice().reverse());
+  const loop = (bothCut ?? endCut.slice().reverse()).reverse();
+  return loop.length >= 3 ? loop : null;
+}
+
+/** Convex hull (Andrew's monotone chain): the outline a rubber band would make around the points. */
+export function convexHull(points: Point[]): Point[] {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length <= 2) return pts;
+  const cross = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: Point[] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: Point[] = [];
+  for (const p of pts.reverse()) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}

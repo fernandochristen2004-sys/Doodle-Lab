@@ -75,17 +75,26 @@ describe("addDrawingBody", () => {
     expect(allConvex(body)).toBe(true);
   });
 
-  it("treats a loop that crosses itself (a figure 8) as a thick line", () => {
+  it("fills a loop that crosses itself (a figure 8, a messy scribble) using its outline", () => {
     const sim = new Simulation(() => {});
     const eight: Stroke = [[100, 200, 200, 100, 100], [100, 200, 100, 200, 100]];
     const body = addDrawingBody(sim.world, [eight], { label: "8" })!;
-    expect(fixtureTypes(body).length).toBe(4); // 4 segments
+    expect(fixtureTypes(body).every((t) => t === "polygon")).toBe(true);
+    expect(allConvex(body)).toBe(true);
+    // Filled 100 x 100 px outline = 2.5 x 2.5 m = 6.25 m², times wood density 1
+    expect(body.getMass()).toBeGreaterThan(5);
   });
 
-  it("turns a single dot into a small circle, and nothing into no body", () => {
+  it("turns a dot inside a drawing into a small circle (like an eye)", () => {
     const sim = new Simulation(() => {});
-    expect(fixtureTypes(addDrawingBody(sim.world, [[[50], [50]]], { label: "dot" })!)).toEqual(["circle"]);
+    const face = addDrawingBody(sim.world, [circleStroke(200, 200, 60), [[180], [185]]], { label: "face" })!;
+    expect(fixtureTypes(face)).toContain("circle");
+  });
+
+  it("returns no body for an empty drawing or a lone dot (an accidental tap)", () => {
+    const sim = new Simulation(() => {});
     expect(addDrawingBody(sim.world, [], { label: "empty" })).toBeNull();
+    expect(addDrawingBody(sim.world, [[[50], [50]]], { label: "dot" })).toBeNull();
   });
 
   it("makes static drawings (ramps) fixed lines that follow the stroke", () => {
@@ -93,6 +102,22 @@ describe("addDrawingBody", () => {
     const ramp = addDrawingBody(sim.world, [[[0, 100, 200], [100, 150, 220]]], { label: "line" }, { isStatic: true })!;
     expect(ramp.isStatic()).toBe(true);
     expect(fixtureTypes(ramp)).toEqual(["chain"]);
+  });
+
+  it("fills a square whose end overshoots its start (instead of making a hollow frame)", () => {
+    const sim = new Simulation(() => {});
+    // Starts at (120, 100), goes round the square and runs past the start to (160, 100)
+    const overshoot: Stroke = [[120, 300, 300, 100, 100, 160], [100, 100, 300, 300, 100, 100]];
+    const body = addDrawingBody(sim.world, [overshoot], { label: "box" })!;
+    const types = fixtureTypes(body);
+    expect(types.every((t) => t === "polygon")).toBe(true);
+    expect(types.length).toBeLessThanOrEqual(2); // a filled square, not 5 thin line pieces
+    expect(body.getMass()).toBeGreaterThan(20); // solid: about 5 x 5 m of wood
+  });
+
+  it("ignores tiny accidental marks", () => {
+    const sim = new Simulation(() => {});
+    expect(addDrawingBody(sim.world, [[[100, 104, 108], [100, 103, 100]]], { label: "x" })).toBeNull();
   });
 
   it("keeps the label so the game knows what the body is", () => {

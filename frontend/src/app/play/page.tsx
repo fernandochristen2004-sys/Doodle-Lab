@@ -7,6 +7,7 @@ import type { SketchClassifier } from "@/ml/classifier";
 import { gameLabel, withArticle } from "@/ml/labels";
 import { renderStrokes, type Stroke } from "@/ml/render";
 import { addDrawingBody } from "@/physics/drawingBody";
+import { isLineLike, type Point } from "@/physics/geometry";
 import { addBoundaries } from "@/physics/scene";
 import { Simulation } from "@/physics/simulation";
 import { toMeters } from "@/physics/units";
@@ -21,8 +22,11 @@ interface PlacedDrawing {
   isStatic: boolean; // ramps stay fixed; everything else falls and moves
 }
 
-/** Ramps (drawn lines) stay put; every other drawing is a moving object. */
-const STATIC_LABELS = new Set(["line"]);
+/** Below this, the model is guessing: the drawing becomes a "mystery object" instead. */
+const MIN_CONFIDENCE = 0.5;
+
+/** Stroke [xs, ys] -> points, for the geometry checks. */
+const toPoints = ([xs, ys]: Stroke): Point[] => xs.map((x, i) => [x, ys[i]] as Point);
 
 function buildScene(placed: PlacedDrawing[]) {
   return new Simulation((world) => {
@@ -51,20 +55,26 @@ export default function Play() {
     if (strokes.length === 0) return;
     let label = "unknown";
     if (classifier.current) {
-      const result = await classifier.current.classify(renderStrokes(strokes));
-      label = result.top[0].label;
+      const best = (await classifier.current.classify(renderStrokes(strokes))).top[0];
+      // Drawings that aren't one of the 12 objects (a square, a house) still get a best guess;
+      // only trust it when the model is reasonably sure
+      if (best.probability >= MIN_CONFIDENCE) label = best.label;
     }
-    const drawing: PlacedDrawing = { strokes, label, isStatic: STATIC_LABELS.has(label) };
+    // A ramp must be called "line" AND look like one: one long, fairly straight stroke.
+    // (The model scales every drawing up, so it can't tell a tiny scribble from a long line.)
+    const isRamp = label === "line" && isLineLike(strokes.map(toPoints));
+    if (label === "line" && !isRamp) label = "unknown";
+    const drawing: PlacedDrawing = { strokes, label, isStatic: isRamp };
     const body = addDrawingBody(simulation.world, strokes, { label }, { isStatic: drawing.isStatic });
     setStrokes([]);
     if (!body) {
-      setMessage("Hmm, that drawing was too small to become an object. Try again!");
+      setMessage("That was too tiny to become an object. Try drawing it bigger!");
       return;
     }
     setPlaced([...placed, drawing]);
     const next = drawing.isStatic ? "It stays where you drew it." : "Press Play to drop it.";
     if (label === "unknown") {
-      setMessage(`Got it! ${next}`);
+      setMessage(`❓ I'm not sure what that is, but it's ready to go! ${next}`);
     } else {
       const { emoji, name } = gameLabel(label);
       const sentence = withArticle(name);

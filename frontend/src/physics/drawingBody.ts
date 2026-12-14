@@ -5,15 +5,18 @@
  *   - a closed loop (car body, wheel, balloon) becomes a FILLED shape. Physics
  *     engines only handle convex shapes, so a concave loop is split into
  *     convex pieces with poly-decomp.
+ *     Kids rarely close loops exactly (they stop short, or draw past the start),
+ *     so the loop is cleaned up first (closeLoop).
  *   - an open line (an antenna, a parachute string, a messy loop that crosses
  *     itself) becomes a THICK LINE: a chain of thin boxes along the stroke.
- *   - a single dot becomes a small circle.
+ *   - a single dot (e.g. an eye) becomes a small circle.
+ * Drawings smaller than MIN_DRAWING_SIZE_PX are ignored as accidental marks.
  *
  * Static drawings (ramps, ground the player draws) become fixed lines instead.
  */
 import { decomp, isSimple, makeCCW, quickDecomp, removeCollinearPoints, removeDuplicatePoints } from "poly-decomp-es";
 import { Box, Chain, Circle, Polygon, Settings, Vec2, type Body, type Shape, type World } from "planck";
-import { boundingBox, isClosed, signedArea, simplify, type Point } from "./geometry";
+import { boundingBox, closeLoop, convexHull, signedArea, simplify, type Point } from "./geometry";
 import { MATERIALS, type Material } from "./scene";
 import type { Stroke } from "../ml/render";
 import { toMeters } from "./units";
@@ -21,6 +24,7 @@ import { toMeters } from "./units";
 export const SIMPLIFY_TOLERANCE_PX = 2; // drop points closer than this to the stroke's shape
 export const LINE_THICKNESS_M = 0.12; // thickness of open strokes (about 5 px)
 const MIN_AREA_M2 = 0.01; // pieces smaller than this are dropped (too thin to simulate well)
+export const MIN_DRAWING_SIZE_PX = 15; // smaller drawings are treated as accidental marks
 
 export interface DrawingInfo {
   label: string; // what the classifier thinks it is
@@ -55,7 +59,11 @@ function limitVertices(convex: Point[]): Point[][] {
   return pieces;
 }
 
-/** Shapes for a filled closed loop, or null if it can't be filled (crosses itself, too thin). */
+/**
+ * Shapes for a filled closed loop, or null if it's too thin to fill.
+ * A loop that still crosses itself after closeLoop() (a messy scribble, a figure 8)
+ * is filled using its outline (convex hull): a solid object is what a player expects.
+ */
 function filledShapes(loop: Point[]): Shape[] | null {
   const polygon = loop.map(([x, y]) => [x, y] as Point);
   if (polygon.length > 1 && polygon[0][0] === polygon.at(-1)![0] && polygon[0][1] === polygon.at(-1)![1]) {
@@ -63,12 +71,14 @@ function filledShapes(loop: Point[]): Shape[] | null {
   }
   removeDuplicatePoints(polygon, 1e-4);
   removeCollinearPoints(polygon, 0.02);
-  if (polygon.length < 3 || Math.abs(signedArea(polygon)) < MIN_AREA_M2) return null;
-  if (!isSimple(polygon)) return null; // crosses itself: treat as a line instead
+  if (polygon.length < 3) return null;
+  const outline = isSimple(polygon) ? polygon : convexHull(polygon);
+  if (outline.length < 3) return null;
+  if (Math.abs(signedArea(outline)) < MIN_AREA_M2) return null;
 
-  makeCCW(polygon); // poly-decomp needs a consistent winding direction
-  let pieces = quickDecomp(polygon);
-  if (!pieces.length) pieces = decomp(polygon) || [];
+  makeCCW(outline); // poly-decomp needs a consistent winding direction
+  let pieces = quickDecomp(outline);
+  if (!pieces.length) pieces = decomp(outline) || [];
   if (!pieces.length) return null;
 
   const shapes: Shape[] = [];
@@ -107,15 +117,14 @@ export function addDrawingBody(world: World, strokes: Stroke[], info: DrawingInf
   if (strokesPx.length === 0) return null;
 
   const box = boundingBox(strokesPx.flat());
+  if (Math.max(box.width, box.height) < MIN_DRAWING_SIZE_PX) return null; // an accidental mark
   const cx = toMeters(box.minX + box.width / 2);
   const cy = toMeters(box.minY + box.height / 2);
-  // Simplify in pixels (where the tolerance means something on screen), then convert to metres around the center
-  const local = strokesPx.map((points) =>
-    dedupe(
-      simplify(points, SIMPLIFY_TOLERANCE_PX).map(([x, y]) => [toMeters(x) - cx, toMeters(y) - cy] as Point),
-      Settings.linearSlop * 2,
-    ),
-  );
+  // Simplify and clean up in pixels (where tolerances mean something on screen),
+  // then convert to metres around the drawing's center
+  const simplified = strokesPx.map((points) => simplify(points, SIMPLIFY_TOLERANCE_PX));
+  const toLocal = (points: Point[]) =>
+    dedupe(points.map(([x, y]) => [toMeters(x) - cx, toMeters(y) - cy] as Point), Settings.linearSlop * 2);
 
   const body = options.isStatic
     ? world.createBody({ position: new Vec2(cx, cy) })
@@ -124,15 +133,15 @@ export function addDrawingBody(world: World, strokes: Stroke[], info: DrawingInf
   const material = options.material ?? (options.isStatic ? MATERIALS.ground : MATERIALS.wood);
 
   let fixtures = 0;
-  local.forEach((points, i) => {
+  simplified.forEach((strokePx) => {
+    const line = toLocal(strokePx);
     let shapes: Shape[];
     if (options.isStatic) {
       // Ramps and ground: follow the stroke exactly as a fixed line
-      shapes = points.length > 1
-        ? [new Chain(points.map(([x, y]) => new Vec2(x, y)), false)]
-        : lineShapes(points);
+      shapes = line.length > 1 ? [new Chain(line.map(([x, y]) => new Vec2(x, y)), false)] : lineShapes(line);
     } else {
-      shapes = (isClosed(strokesPx[i]) && filledShapes(points)) || lineShapes(points);
+      const loop = closeLoop(strokePx);
+      shapes = (loop && filledShapes(toLocal(loop))) || lineShapes(line);
     }
     for (const shape of shapes) {
       body.createFixture(shape, material);

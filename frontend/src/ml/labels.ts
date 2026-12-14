@@ -23,8 +23,11 @@ export const GAME_LABELS: Record<string, GameLabel> = {
   zigzag: { name: "spring", emoji: "🌀" },
 };
 
+/** Shown for drawings the model isn't sure about. */
+export const UNKNOWN_LABEL: GameLabel = { name: "mystery object", emoji: "❓" };
+
 export function gameLabel(modelClass: string): GameLabel {
-  return GAME_LABELS[modelClass] ?? { name: modelClass, emoji: "❓" };
+  return GAME_LABELS[modelClass] ?? UNKNOWN_LABEL;
 }
 
 /** "a car", "an airplane": the right article for a game name. */
