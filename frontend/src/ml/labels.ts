@@ -26,3 +26,8 @@ export const GAME_LABELS: Record<string, GameLabel> = {
 export function gameLabel(modelClass: string): GameLabel {
   return GAME_LABELS[modelClass] ?? { name: modelClass, emoji: "❓" };
 }
+
+/** "a car", "an airplane": the right article for a game name. */
+export function withArticle(name: string): string {
+  return `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
+}

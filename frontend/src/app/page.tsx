@@ -88,8 +88,8 @@ export default function Home() {
       <h1 className="text-3xl font-bold">Doodle Lab</h1>
       <p className="mb-6 text-slate-600">
         Draw something: a car, a balloon, a cannon…{" "}
-        <Link href="/physics" className="underline">
-          Try the physics playground →
+        <Link href="/play" className="underline">
+          Play: draw objects into a physics world →
         </Link>
       </p>
 

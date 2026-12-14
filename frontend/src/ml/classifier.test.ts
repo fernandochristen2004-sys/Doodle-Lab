@@ -3,6 +3,7 @@ import { join } from "node:path";
 import * as ort from "onnxruntime-web/wasm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { SketchClassifier, softmax, topK, type ModelMeta } from "./classifier";
+import { withArticle } from "./labels";
 import { renderStrokes, type Stroke } from "./render";
 import parity from "./parity_samples.json";
 
@@ -21,6 +22,12 @@ describe("softmax and topK", () => {
   it("softmax handles very large scores without overflowing", () => {
     const p = softmax([1000, 1000]);
     expect(p[0]).toBeCloseTo(0.5, 6);
+  });
+
+  it("withArticle picks a/an", () => {
+    expect(withArticle("car")).toBe("a car");
+    expect(withArticle("airplane")).toBe("an airplane");
+    expect(withArticle("hot air balloon")).toBe("a hot air balloon");
   });
 
   it("topK returns the most likely classes first", () => {
