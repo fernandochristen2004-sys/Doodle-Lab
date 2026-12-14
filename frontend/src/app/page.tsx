@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import DrawingCanvas from "@/components/DrawingCanvas";
 import PixelPreview from "@/components/PixelPreview";
@@ -85,7 +86,12 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-amber-50 p-8 text-slate-800">
       <h1 className="text-3xl font-bold">Doodle Lab</h1>
-      <p className="mb-6 text-slate-600">Draw something: a car, a balloon, a cannon…</p>
+      <p className="mb-6 text-slate-600">
+        Draw something: a car, a balloon, a cannon…{" "}
+        <Link href="/physics" className="underline">
+          Try the physics playground →
+        </Link>
+      </p>
 
       <div className="flex flex-wrap items-start gap-8">
         <div className="flex flex-col gap-3">
