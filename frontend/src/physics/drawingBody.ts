@@ -26,8 +26,16 @@ export const LINE_THICKNESS_M = 0.12; // thickness of open strokes (about 5 px)
 const MIN_AREA_M2 = 0.01; // pieces smaller than this are dropped (too thin to simulate well)
 export const MIN_DRAWING_SIZE_PX = 15; // smaller drawings are treated as accidental marks
 
+/** A detected wheel, stored on the body in metres relative to the body's origin. */
+export interface WheelInfo {
+  center: Point; // body-local position, metres
+  radius: number; // metres
+  lumpiness: number; // circle-fit error: 0 = perfect circle, ~0.1-0.2 = hand-drawn
+}
+
 export interface DrawingInfo {
   label: string; // what the classifier thinks it is
+  wheels?: WheelInfo[]; // filled in by the game for wheeled objects
 }
 
 /** Stroke [xs, ys] in pixels -> list of points in pixels. */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Vec2 } from "planck";
 import { drawWorld } from "@/physics/draw";
 import type { DrawingInfo } from "@/physics/drawingBody";
 import { FixedStepper, type Simulation } from "@/physics/simulation";
@@ -16,6 +17,7 @@ interface GameCanvasProps {
   strokes: Stroke[]; // the drawing in progress (not yet a physics body)
   onStrokesChange: (strokes: Stroke[]) => void;
   drawingEnabled: boolean;
+  showParts?: boolean; // outline detected wheels (a debug view of part detection)
 }
 
 /**
@@ -23,7 +25,7 @@ interface GameCanvasProps {
  * object, and lets the player draw new objects straight into the world.
  */
 export default function GameCanvas({ simulation, running, width, height, strokes, onStrokesChange,
-  drawingEnabled }: GameCanvasProps) {
+  drawingEnabled, showParts = false }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const current = useRef<Stroke | null>(null); // the stroke under the pen right now
   const strokesRef = useRef(strokes); // latest strokes, readable from the animation loop
@@ -49,6 +51,7 @@ export default function GameCanvas({ simulation, running, width, height, strokes
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawWorld(ctx, simulation.world, width, height);
+      if (showParts) drawWheels(ctx, simulation);
       drawLabels(ctx, simulation);
       const pen = current.current ? [...strokesRef.current, current.current] : strokesRef.current;
       drawPen(ctx, pen);
@@ -56,7 +59,7 @@ export default function GameCanvas({ simulation, running, width, height, strokes
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [simulation, running, width, height]);
+  }, [simulation, running, width, height, showParts]);
 
   function pointFrom(event: React.PointerEvent<HTMLCanvasElement>): [number, number] {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -135,4 +138,29 @@ function drawLabels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
     const { emoji, name } = gameLabel(info.label);
     ctx.fillText(`${emoji} ${name}`, body.getPosition().x * PIXELS_PER_METER, top * PIXELS_PER_METER - 8);
   }
+}
+
+/** Part detection overlay: a dashed orange ring and the radius on every detected wheel. */
+function drawWheels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
+  ctx.save();
+  ctx.strokeStyle = "#ea580c";
+  ctx.fillStyle = "#ea580c";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.font = "11px sans-serif";
+  ctx.textAlign = "center";
+  for (let body = simulation.world.getBodyList(); body; body = body.getNext()) {
+    const info = body.getUserData() as DrawingInfo | null;
+    for (const wheel of info?.wheels ?? []) {
+      const c = body.getWorldPoint(new Vec2(wheel.center[0], wheel.center[1]));
+      const x = c.x * PIXELS_PER_METER;
+      const y = c.y * PIXELS_PER_METER;
+      const r = wheel.radius * PIXELS_PER_METER;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillText(`r ${wheel.radius.toFixed(2)} m`, x, y + r + 16);
+    }
+  }
+  ctx.restore();
 }

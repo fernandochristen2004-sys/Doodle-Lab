@@ -6,8 +6,9 @@ import GameCanvas from "@/components/GameCanvas";
 import type { SketchClassifier } from "@/ml/classifier";
 import { gameLabel, withArticle } from "@/ml/labels";
 import { renderStrokes, type Stroke } from "@/ml/render";
-import { addDrawingBody } from "@/physics/drawingBody";
+import { addDrawingBody, type WheelInfo } from "@/physics/drawingBody";
 import { isLineLike, type Point } from "@/physics/geometry";
+import { detectWheels, looksLikeBoard, type Wheel } from "@/physics/parts";
 import { addBoundaries } from "@/physics/scene";
 import { Simulation } from "@/physics/simulation";
 import { toMeters } from "@/physics/units";
@@ -20,7 +21,11 @@ interface PlacedDrawing {
   strokes: Stroke[];
   label: string;
   isStatic: boolean; // ramps stay fixed; everything else falls and moves
+  wheels: Wheel[]; // detected wheels (canvas pixels); empty for non-wheeled objects
 }
+
+/** Objects that drive on wheels. */
+const WHEELED = new Set(["car", "truck", "bicycle", "skateboard"]);
 
 /** Below this, the model is guessing: the drawing becomes a "mystery object" instead. */
 const MIN_CONFIDENCE = 0.5;
@@ -28,12 +33,30 @@ const MIN_CONFIDENCE = 0.5;
 /** Stroke [xs, ys] -> points, for the geometry checks. */
 const toPoints = ([xs, ys]: Stroke): Point[] => xs.map((x, i) => [x, ys[i]] as Point);
 
+/** Create the body for a placed drawing, with its wheels stored on it in body-local metres. */
+function addPlaced(world: Simulation["world"], d: PlacedDrawing) {
+  const body = addDrawingBody(world, d.strokes, { label: d.label }, { isStatic: d.isStatic });
+  if (body && d.wheels.length > 0) {
+    const origin = body.getPosition();
+    const wheels: WheelInfo[] = d.wheels.map((w) => ({
+      center: [toMeters(w.center[0]) - origin.x, toMeters(w.center[1]) - origin.y],
+      radius: toMeters(w.radius),
+      lumpiness: w.lumpiness,
+    }));
+    body.setUserData({ label: d.label, wheels });
+  }
+  return body;
+}
+
 function buildScene(placed: PlacedDrawing[]) {
   return new Simulation((world) => {
     addBoundaries(world, toMeters(WIDTH), toMeters(HEIGHT));
-    for (const d of placed) addDrawingBody(world, d.strokes, { label: d.label }, { isStatic: d.isStatic });
+    for (const d of placed) addPlaced(world, d);
   });
 }
+
+/** "2 wheels", "1 wheel" */
+const wheelCount = (n: number) => `${n} wheel${n === 1 ? "" : "s"}`;
 
 export default function Play() {
   const [placed, setPlaced] = useState<PlacedDrawing[]>([]);
@@ -41,6 +64,7 @@ export default function Play() {
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState("Draw an object, then press Done.");
+  const [showParts, setShowParts] = useState(true);
   const classifier = useRef<SketchClassifier | null>(null);
 
   // Load the sketch classifier in the browser (ONNX Runtime can't run on the server)
@@ -64,8 +88,11 @@ export default function Play() {
     // (The model scales every drawing up, so it can't tell a tiny scribble from a long line.)
     const isRamp = label === "line" && isLineLike(strokes.map(toPoints));
     if (label === "line" && !isRamp) label = "unknown";
-    const drawing: PlacedDrawing = { strokes, label, isStatic: isRamp };
-    const body = addDrawingBody(simulation.world, strokes, { label }, { isStatic: drawing.isStatic });
+    // Same idea for skateboards: long and flat, so a cup or a box doesn't start rolling
+    if (label === "skateboard" && !looksLikeBoard(strokes)) label = "unknown";
+    const wheels = WHEELED.has(label) ? detectWheels(strokes) : [];
+    const drawing: PlacedDrawing = { strokes, label, isStatic: isRamp, wheels };
+    const body = addPlaced(simulation.world, drawing);
     setStrokes([]);
     if (!body) {
       setMessage("That was too tiny to become an object. Try drawing it bigger!");
@@ -78,7 +105,10 @@ export default function Play() {
     } else {
       const { emoji, name } = gameLabel(label);
       const sentence = withArticle(name);
-      setMessage(`${emoji} ${sentence[0].toUpperCase()}${sentence.slice(1)}! ${next}`);
+      const what = `${emoji} ${sentence[0].toUpperCase()}${sentence.slice(1)}`;
+      if (!WHEELED.has(label)) setMessage(`${what}! ${next}`);
+      else if (wheels.length > 0) setMessage(`${what} with ${wheelCount(wheels.length)}! ${next}`);
+      else setMessage(`${what}! I couldn't find its wheels: draw them as round loops at the bottom.`);
     }
   }
 
@@ -128,6 +158,10 @@ export default function Play() {
         <button className={secondary} onClick={clearAll}>
           Clear all
         </button>
+        <label className="ml-2 flex items-center gap-2 text-sm text-slate-600">
+          <input type="checkbox" checked={showParts} onChange={(e) => setShowParts(e.target.checked)} />
+          Show wheels
+        </label>
       </div>
 
       <GameCanvas
@@ -138,6 +172,7 @@ export default function Play() {
         strokes={strokes}
         onStrokesChange={setStrokes}
         drawingEnabled={!running}
+        showParts={showParts}
       />
       <p className="mt-2 text-sm text-slate-500">
         Tip: a drawn line becomes a fixed ramp. Draw one, then draw a ball above it and press Play.
