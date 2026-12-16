@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Vec2 } from "planck";
 import { drawWorld } from "@/physics/draw";
 import type { DrawingInfo } from "@/physics/drawingBody";
 import { FixedStepper, type Simulation } from "@/physics/simulation";
+import type { DrawingPart } from "@/physics/vehicle";
 import { PIXELS_PER_METER } from "@/physics/units";
 import { gameLabel } from "@/ml/labels";
 import type { Stroke } from "@/ml/render";
@@ -140,7 +140,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
   }
 }
 
-/** Part detection overlay: a dashed orange ring and the radius on every detected wheel. */
+/** Part detection overlay: a dashed orange ring and the radius on every wheel. */
 function drawWheels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
   ctx.save();
   ctx.strokeStyle = "#ea580c";
@@ -150,17 +150,15 @@ function drawWheels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
   ctx.font = "11px sans-serif";
   ctx.textAlign = "center";
   for (let body = simulation.world.getBodyList(); body; body = body.getNext()) {
-    const info = body.getUserData() as DrawingInfo | null;
-    for (const wheel of info?.wheels ?? []) {
-      const c = body.getWorldPoint(new Vec2(wheel.center[0], wheel.center[1]));
-      const x = c.x * PIXELS_PER_METER;
-      const y = c.y * PIXELS_PER_METER;
-      const r = wheel.radius * PIXELS_PER_METER;
-      ctx.beginPath();
-      ctx.arc(x, y, r + 4, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillText(`r ${wheel.radius.toFixed(2)} m`, x, y + r + 16);
-    }
+    const part = body.getUserData() as DrawingPart | null;
+    if (part?.part !== "wheel") continue;
+    const x = body.getPosition().x * PIXELS_PER_METER;
+    const y = body.getPosition().y * PIXELS_PER_METER;
+    const r = part.radius * PIXELS_PER_METER;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillText(`r ${part.radius.toFixed(2)} m`, x, y + r + 16);
   }
   ctx.restore();
 }
