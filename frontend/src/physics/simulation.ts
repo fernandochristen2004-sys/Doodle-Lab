@@ -15,17 +15,27 @@ export const VELOCITY_ITERATIONS = 8; // solver accuracy (Box2D's recommended va
 export const POSITION_ITERATIONS = 3;
 export const GRAVITY = 10; // m/s², pointing down the screen (+y)
 
+/** Called before every step with the step number, e.g. to speed up a motor gradually. */
+export type Controller = (step: number) => void;
+
 export class Simulation {
   readonly world: World;
   private steps = 0;
+  private readonly controllers: Controller[] = [];
 
-  constructor(build: (world: World) => void) {
+  constructor(build: (world: World, simulation: Simulation) => void) {
     this.world = new World({ gravity: new Vec2(0, GRAVITY) });
-    build(this.world);
+    build(this.world, this);
+  }
+
+  /** Run `controller` before every step. Controllers only depend on the step number, so it stays deterministic. */
+  addController(controller: Controller): void {
+    this.controllers.push(controller);
   }
 
   /** Advance the world by exactly one fixed step. */
   step(): void {
+    for (const controller of this.controllers) controller(this.steps);
     this.world.step(TIME_STEP, VELOCITY_ITERATIONS, POSITION_ITERATIONS);
     this.steps++;
   }
