@@ -95,8 +95,9 @@ export function isLineLike(strokes: Point[][], minLengthPx = 40): boolean {
   if (points.length < 2 || isClosed(points)) return false;
   const straightDistance = distance(points[0], points[points.length - 1]);
   if (straightDistance < minLengthPx) return false;
-  // A wobbly hand-drawn line is up to ~1.5x longer than the straight distance between its ends
-  return pathLength(points) <= 1.5 * straightDistance;
+  // Nearly straight: my hand-drawn lines were 1.01-1.13x longer than the straight distance
+  // between their ends. A hump or hill is ~1.3x or more, and isn't a ramp.
+  return pathLength(points) <= 1.2 * straightDistance;
 }
 
 /** The point on segment a-b closest to p. */
