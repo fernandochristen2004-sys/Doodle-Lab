@@ -6,12 +6,13 @@ import GameCanvas from "@/components/GameCanvas";
 import type { SketchClassifier } from "@/ml/classifier";
 import { gameLabel, withArticle } from "@/ml/labels";
 import { renderStrokes, type Stroke } from "@/ml/render";
-import { addDrawingBody } from "@/physics/drawingBody";
-import { isLineLike, type Point } from "@/physics/geometry";
+import { addDrawingBody, MIN_DRAWING_SIZE_PX } from "@/physics/drawingBody";
+import { boundingBox, isLineLike, type Point } from "@/physics/geometry";
+import { splitDrawing } from "@/physics/split";
 import { detectWheels, looksLikeBoard, type Wheel } from "@/physics/parts";
 import { addBoundaries } from "@/physics/scene";
 import { Simulation } from "@/physics/simulation";
-import { addVehicle, VEHICLE_SPECS } from "@/physics/vehicle";
+import { addVehicle, stopAllEngines, VEHICLE_SPECS } from "@/physics/vehicle";
 import { toMeters } from "@/physics/units";
 
 const WIDTH = 800; // canvas size in pixels (= 20 x 11.25 m)
@@ -24,6 +25,8 @@ interface PlacedDrawing {
   isStatic: boolean; // ramps stay fixed; everything else falls and moves
   wheels: Wheel[]; // detected wheels (canvas pixels); empty for non-wheeled objects
 }
+
+const START_MESSAGE = "Draw something (a car, a ramp, a ball…), then press Done.";
 
 /** Objects that drive on wheels. */
 const WHEELED = new Set(["car", "truck", "bicycle", "skateboard"]);
@@ -54,6 +57,12 @@ function buildScene(placed: PlacedDrawing[]) {
   });
 }
 
+/** "🚗 a car", "❓ a mystery object" */
+function describe(label: string) {
+  const { emoji, name } = gameLabel(label); // unknown labels become "mystery object"
+  return `${emoji} ${withArticle(name)}`;
+}
+
 /** "2 wheels", "1 wheel" */
 const wheelCount = (n: number) => `${n} wheel${n === 1 ? "" : "s"}`;
 
@@ -62,7 +71,7 @@ export default function Play() {
   const [simulation, setSimulation] = useState(() => buildScene([]));
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [running, setRunning] = useState(false);
-  const [message, setMessage] = useState("Draw an object, then press Done.");
+  const [message, setMessage] = useState(START_MESSAGE);
   const [showParts, setShowParts] = useState(true);
   const classifier = useRef<SketchClassifier | null>(null);
 
@@ -74,44 +83,70 @@ export default function Play() {
       .catch(() => setMessage("The AI couldn't load: drawings will still work, without names."));
   }, []);
 
-  async function finishDrawing() {
-    if (strokes.length === 0) return;
+  /**
+   * Work out what one separated piece is and how it should behave.
+   * Returns null if it's too tiny to be an object.
+   */
+  async function recognize(piece: Stroke[], isPulledOutRamp: boolean): Promise<{ drawing: PlacedDrawing; what: string } | null> {
+    if (isPulledOutRamp) {
+      // A long, nearly straight line pulled out of the drawing: a fixed ramp
+      return { drawing: { strokes: piece, label: "line", isStatic: true, wheels: [] }, what: describe("line") };
+    }
+    const box = boundingBox(piece.flatMap(toPoints));
+    if (Math.max(box.width, box.height) < MIN_DRAWING_SIZE_PX) return null; // an accidental mark
     let label = "unknown";
     if (classifier.current) {
-      const best = (await classifier.current.classify(renderStrokes(strokes))).top[0];
+      const best = (await classifier.current.classify(renderStrokes(piece))).top[0];
       // Drawings that aren't one of the 12 objects (a square, a house) still get a best guess;
       // only trust it when the model is reasonably sure
       if (best.probability >= MIN_CONFIDENCE) label = best.label;
     }
-    // A ramp must be called "line" AND look like one: one long, fairly straight stroke.
+    // A short ramp must be called "line" AND look like one: one fairly straight stroke.
     // (The model scales every drawing up, so it can't tell a tiny scribble from a long line.)
-    const isRamp = label === "line" && isLineLike(strokes.map(toPoints));
+    const isRamp = label === "line" && isLineLike(piece.map(toPoints));
     if (label === "line" && !isRamp) label = "unknown";
     // Same idea for skateboards: long and flat, so a cup or a box doesn't start rolling
-    if (label === "skateboard" && !looksLikeBoard(strokes)) label = "unknown";
-    const wheels = WHEELED.has(label) ? detectWheels(strokes) : [];
-    const drawing: PlacedDrawing = { strokes, label, isStatic: isRamp, wheels };
-    const body = addPlaced(simulation, drawing);
+    if (label === "skateboard" && !looksLikeBoard(piece)) label = "unknown";
+    const wheels = WHEELED.has(label) ? detectWheels(piece) : [];
+    let what = describe(label);
+    if (WHEELED.has(label)) what += wheels.length > 0 ? ` with ${wheelCount(wheels.length)}` : " (I couldn't find its wheels)";
+    return { drawing: { strokes: piece, label, isStatic: isRamp, wheels }, what };
+  }
+
+  async function finishDrawing() {
+    if (strokes.length === 0) return;
+    // Everything drawn since the last Done: ramps and separate objects
+    const { ramps, objects } = splitDrawing(strokes);
+    const pieces = [...ramps.map((r) => ({ piece: [r], isRamp: true })),
+      ...objects.map((o) => ({ piece: o, isRamp: false }))];
+
+    const added: { drawing: PlacedDrawing; what: string }[] = [];
+    for (const { piece, isRamp } of pieces) {
+      const result = await recognize(piece, isRamp);
+      if (result && addPlaced(simulation, result.drawing)) added.push(result);
+    }
     setStrokes([]);
-    if (!body) {
+    if (added.length === 0) {
       setMessage("That was too tiny to become an object. Try drawing it bigger!");
       return;
     }
-    setPlaced([...placed, drawing]);
-    const next = drawing.isStatic ? "It stays where you drew it." : "Press Play to drop it.";
-    if (label === "unknown") {
-      setMessage(`❓ I'm not sure what that is, but it's ready to go! ${next}`);
-    } else {
-      const { emoji, name } = gameLabel(label);
-      const sentence = withArticle(name);
-      const what = `${emoji} ${sentence[0].toUpperCase()}${sentence.slice(1)}`;
-      if (!WHEELED.has(label)) setMessage(`${what}! ${next}`);
-      else if (wheels.length > 0) {
-        const go = VEHICLE_SPECS[label].motorSpeed > 0 ? "Press Play and watch it drive!" : "It has no engine: put it on a ramp!";
-        setMessage(`${what} with ${wheelCount(wheels.length)}! ${go}`);
-      }
-      else setMessage(`${what}! I couldn't find its wheels: draw them as round loops at the bottom.`);
-    }
+    setPlaced([...placed, ...added.map((a) => a.drawing)]);
+
+    const list = added.map((a) => a.what);
+    const sentence = list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+    const drawings = added.map((a) => a.drawing);
+    const drives = drawings.some((d) => (VEHICLE_SPECS[d.label]?.motorSpeed ?? 0) > 0 && d.wheels.length > 0);
+    const moves = drawings.some((d) => !d.isStatic);
+    const missingWheels = drawings.some((d) => WHEELED.has(d.label) && d.wheels.length === 0);
+    const next = missingWheels ? "Draw wheels as round loops at the bottom."
+      : drives ? "Press Play and watch it drive!"
+      : moves ? "Press Play to drop it." : "It stays where you drew it.";
+    setMessage(`${sentence.replace(/[a-z]/, (c) => c.toUpperCase())}! ${next}`); // "🚗 A car…"
+  }
+
+  function stopEngines() {
+    const stopped = stopAllEngines(simulation.world);
+    setMessage(stopped > 0 ? "Engines off: everything rolls to a stop." : "No engines are running.");
   }
 
   function reset() {
@@ -125,7 +160,7 @@ export default function Play() {
     setStrokes([]);
     setSimulation(buildScene([]));
     setRunning(false);
-    setMessage("Draw an object, then press Done.");
+    setMessage(START_MESSAGE);
   }
 
   const button = "rounded-lg px-4 py-2 font-medium disabled:opacity-40";
@@ -154,6 +189,9 @@ export default function Play() {
         <button className={primary} onClick={() => setRunning(!running)} disabled={strokes.length > 0}>
           {running ? "Pause" : "Play"}
         </button>
+        <button className={secondary} onClick={stopEngines} disabled={!running}>
+          Stop engines
+        </button>
         <button className={secondary} onClick={reset}>
           Reset
         </button>
@@ -177,7 +215,8 @@ export default function Play() {
         showParts={showParts}
       />
       <p className="mt-2 text-sm text-slate-500">
-        Tip: a drawn line becomes a fixed ramp. Bigger wheels drive faster; lumpy wheels ride bumpy.
+        Tip: you can draw several things before pressing Done: things that don&apos;t touch become separate
+        objects, and long straight lines become ramps. Bigger wheels drive faster; lumpy wheels ride bumpy.
       </p>
     </main>
   );
