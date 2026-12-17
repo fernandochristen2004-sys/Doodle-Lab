@@ -3,7 +3,7 @@
 **A hand-drawn physics game for kids: draw a car, a balloon or a cannon, and it comes to life.**
 An AI model trained from scratch recognizes what you drew, right in your browser.
 
-![Drawing a car and the model recognizing it](docs/images/demo_predict.gif)
+![A car with big wheels races a car with small wheels: the big wheels win](docs/images/big_vs_small_wheels.gif)
 
 > 🚧 **Work in progress (week 1 of 4).** The sketch recognizer runs in the browser today.
 > Physics, levels and challenge links are next. See the [roadmap](#roadmap).
@@ -11,7 +11,7 @@ An AI model trained from scratch recognizes what you drew, right in your browser
 ---
 
 ## What works today
-
+![Drawing a car and the model recognizing it](docs/images/demo_predict.gif)
 - **Draw** with a mouse, finger or stylus, and the drawing is recognized live after every stroke
 - **12 objects:** car, truck, bicycle, skateboard, airplane, helicopter, hot air balloon,
   parachute, cannon, plus a ball (circle), spring (zigzag) and ramp (line)
