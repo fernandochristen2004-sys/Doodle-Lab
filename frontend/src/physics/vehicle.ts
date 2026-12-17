@@ -42,6 +42,18 @@ export const BUMPINESS = 0.35;
 // drawn vehicles backwards (tall, top-heavy drawings do a wheelie); with the ramp, 1 of 16.
 export const RAMP_SECONDS = 1;
 const ANGULAR_DAMPING = 2; // resists spinning, so top-heavy drawings don't tip too easily
+// Engine cut-out: the vehicle is "blocked" when its wheels touch something and try to
+// go at least MIN_WHEEL_SPEED, but it moves forward slower than STALL_SPEED for STALL_SECONDS
+const MIN_WHEEL_SPEED = 1; // m/s at the wheel's edge (motor speed x radius)
+const STALL_SPEED = 0.3; // m/s
+const STALL_SECONDS = 0.3;
+const MAX_TILT = Math.PI / 3; // 60°: tipping over, so stop pushing
+// Physics engines have no rolling friction: a freely spinning wheel never slows down.
+// So "engine off" also brakes gently: the motor holds the wheels at speed 0 with only
+// this share of its strength, and the vehicle slows smoothly to a stop.
+const BRAKE_SHARE = 0.3;
+
+const stoppedJoints = new WeakSet<WheelJoint>(); // engines that were switched off
 const SUSPENSION_HZ = 4; // springiness of the axles (bounces per second)
 const SUSPENSION_DAMPING = 0.7;
 
@@ -128,19 +140,61 @@ export function addVehicle(world: World, strokes: Stroke[], wheels: Wheel[], inf
   });
 
   // Start gently: the motor speed rises from 0 to full over RAMP_SECONDS of simulated
-  // time, counted from the first step after the vehicle is built (when Play is pressed)
+  // time, counted from the first step after the vehicle is built (when Play is pressed).
+  // Then watch for trouble: if the vehicle is blocked (a wall, a box) or tipping over,
+  // switch the engine off, like a stalling car. Otherwise it would keep pushing, climb
+  // the wall and flip onto its roof.
   if (simulation && spec.motorSpeed !== 0) {
     for (const joint of joints) joint.setMotorSpeed(0);
     let firstStep = -1;
-    let done = false;
+    let blockedSteps = 0;
     simulation.addController((step) => {
-      if (done) return;
+      if (!isEngineRunning(joints)) return; // engine already off
       if (firstStep < 0) firstStep = step;
       const t = Math.min(1, ((step - firstStep) * TIME_STEP) / RAMP_SECONDS);
       for (const joint of joints) joint.setMotorSpeed(spec.motorSpeed * t);
-      done = t === 1;
+
+      const wheelsWantToGo = Math.abs(spec.motorSpeed * t) * averageRadius >= MIN_WHEEL_SPEED;
+      const forward = chassis.getLinearVelocity().x * Math.sign(spec.motorSpeed);
+      const blocked = wheelsWantToGo && forward < STALL_SPEED && wheelBodies.some(isTouchingSomething);
+      blockedSteps = blocked ? blockedSteps + 1 : 0;
+      const tipping = Math.abs(chassis.getAngle()) > MAX_TILT;
+      if (tipping || blockedSteps * TIME_STEP >= STALL_SECONDS) stopEngine(joints);
     });
   }
 
   return { chassis, wheels: wheelBodies, joints };
+}
+
+/** Is this body touching anything (the ground, a wall, another object)? */
+function isTouchingSomething(body: Body): boolean {
+  for (let edge = body.getContactList(); edge; edge = edge.next) {
+    if (edge.contact.isTouching()) return true;
+  }
+  return false;
+}
+
+/** Is this vehicle's engine still on? */
+export function isEngineRunning(joints: WheelJoint[]): boolean {
+  return joints.some((j) => j.isMotorEnabled() && !stoppedJoints.has(j));
+}
+
+/** Switch a vehicle's engine off and brake gently, so it slows down to a stop. */
+export function stopEngine(joints: WheelJoint[]): void {
+  for (const joint of joints) {
+    if (stoppedJoints.has(joint) || !joint.isMotorEnabled()) continue;
+    stoppedJoints.add(joint);
+    joint.setMotorSpeed(0);
+    joint.setMaxMotorTorque(joint.getMaxMotorTorque() * BRAKE_SHARE);
+  }
+}
+
+/** Switch off every engine in the world (the "Stop engines" button). Returns how many wheels. */
+export function stopAllEngines(world: World): number {
+  const running: WheelJoint[] = [];
+  for (let joint = world.getJointList(); joint; joint = joint.getNext()) {
+    if (joint instanceof WheelJoint && isEngineRunning([joint])) running.push(joint);
+  }
+  stopEngine(running);
+  return running.length;
 }

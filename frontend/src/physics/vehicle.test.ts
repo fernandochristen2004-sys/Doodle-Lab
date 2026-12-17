@@ -4,7 +4,7 @@ import type { Stroke } from "../ml/render";
 import { detectWheels } from "./parts";
 import { addBoundaries, addRamp } from "./scene";
 import { Simulation } from "./simulation";
-import { addVehicle, VEHICLE_SPECS, wheelOutline, type Vehicle, type VehicleSpec } from "./vehicle";
+import { addVehicle, isEngineRunning, stopAllEngines, VEHICLE_SPECS, wheelOutline, type Vehicle, type VehicleSpec } from "./vehicle";
 import { toMeters } from "./units";
 
 /** A hand-drawn-ish circle with smooth wobble (like a real hand). */
@@ -71,7 +71,7 @@ describe("vehicles", () => {
     const { vehicle } = build(car(24));
     expect(vehicle.wheels).toHaveLength(2);
     expect(vehicle.joints).toHaveLength(2);
-    expect(vehicle.joints.every((j) => j.isMotorEnabled())).toBe(true);
+    expect(isEngineRunning(vehicle.joints)).toBe(true);
   });
 
   it("drives to the right and stays upright", () => {
@@ -111,6 +111,65 @@ describe("vehicles", () => {
     const raised: Stroke[] = board.map(([xs, ys]) => [xs, ys.map((y) => y - 200)]);
     const run = build(raised, VEHICLE_SPECS.skateboard, (sim) => addRamp(sim.world, 1, 3.4, 30, 11));
     expect(drive(run, 2).distance).toBeGreaterThan(1);
+  });
+
+  it("switches its engine off when it drives into a wall, instead of climbing it and flipping", () => {
+    // The room is only 12 m wide: the car reaches the right wall in about 2 seconds
+    const wheels = detectWheels(car(30));
+    let vehicle: Vehicle | null = null;
+    const simulation = new Simulation((world, sim) => {
+      addBoundaries(world, 12, toMeters(450));
+      vehicle = addVehicle(world, car(30), wheels, { label: "car" }, VEHICLE_SPECS.car, sim);
+    });
+    const v = vehicle as unknown as Vehicle;
+    let maxTilt = 0;
+    for (let i = 0; i < 60 * 6; i++) {
+      simulation.step();
+      maxTilt = Math.max(maxTilt, Math.abs(v.chassis.getAngle()));
+    }
+    expect(isEngineRunning(v.joints)).toBe(false); // engine off
+    expect(maxTilt).toBeLessThan(Math.PI / 2); // never went past vertical
+    expect(Math.abs(v.chassis.getAngle())).toBeLessThan(0.5); // back on its wheels
+  });
+
+  it("switches its engine off when it hits a wall straight away, while still speeding up", () => {
+    const wheels = detectWheels(car(30));
+    let vehicle: Vehicle | null = null;
+    const simulation = new Simulation((world, sim) => {
+      addBoundaries(world, toMeters(280), toMeters(450)); // the wall is just in front of the car
+      vehicle = addVehicle(world, car(30), wheels, { label: "car" }, VEHICLE_SPECS.car, sim);
+    });
+    const v = vehicle as unknown as Vehicle;
+    let maxTilt = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      simulation.step();
+      maxTilt = Math.max(maxTilt, Math.abs(v.chassis.getAngle()));
+    }
+    expect(isEngineRunning(v.joints)).toBe(false);
+    expect(maxTilt).toBeLessThan(Math.PI / 4); // it never reared up
+  });
+
+  it("does not switch the engine off while the vehicle is falling to the ground", () => {
+    const raised = car(24).map(([xs, ys]) => [xs, ys.map((y) => y - 250)] as Stroke); // drawn high up
+    const { vehicle, simulation } = build(raised);
+    for (let i = 0; i < 60 * 3; i++) simulation.step();
+    expect(isEngineRunning(vehicle.joints)).toBe(true);
+  });
+
+  it("keeps the engine on while it is driving freely", () => {
+    const { vehicle, simulation } = build(car(24));
+    for (let i = 0; i < 60 * 3; i++) simulation.step();
+    expect(isEngineRunning(vehicle.joints)).toBe(true);
+  });
+
+  it("the Stop engines button switches every motor off", () => {
+    const { vehicle, simulation } = build(car(24));
+    for (let i = 0; i < 120; i++) simulation.step();
+    expect(stopAllEngines(simulation.world)).toBe(2);
+    expect(isEngineRunning(vehicle.joints)).toBe(false);
+    for (let i = 0; i < 180; i++) simulation.step(); // brakes gently...
+    expect(Math.abs(vehicle.chassis.getLinearVelocity().x)).toBeLessThan(0.2); // ...to a stop
+    expect(stopAllEngines(simulation.world)).toBe(0); // nothing left to stop
   });
 
   it("is deterministic, motors and suspension included", () => {
