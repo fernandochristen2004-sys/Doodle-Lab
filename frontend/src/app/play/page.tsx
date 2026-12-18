@@ -10,9 +10,11 @@ import { addDrawingBody, MIN_DRAWING_SIZE_PX } from "@/physics/drawingBody";
 import { boundingBox, isLineLike, type Point } from "@/physics/geometry";
 import { splitDrawing } from "@/physics/split";
 import { detectWheels, looksLikeBoard, type Wheel } from "@/physics/parts";
+import { addCannon, cannonAt, fireCannon } from "@/physics/cannon";
 import { addBalloon, addDrawnBall, addParachute } from "@/physics/objects";
 import { addBoundaries } from "@/physics/scene";
 import { Simulation } from "@/physics/simulation";
+import { addSpring } from "@/physics/spring";
 import { addVehicle, stopAllEngines, VEHICLE_SPECS } from "@/physics/vehicle";
 import { toMeters } from "@/physics/units";
 
@@ -40,8 +42,8 @@ const toPoints = ([xs, ys]: Stroke): Point[] => xs.map((x, i) => [x, ys[i]] as P
 
 /**
  * Create the physics for a placed drawing: a vehicle (chassis + wheels on motorized
- * axles) if it's a wheeled object with wheels, a ball, balloon or parachute with
- * its own behavior, otherwise a single body.
+ * axles) if it's a wheeled object with wheels; a ball, balloon, parachute, spring or
+ * cannon with its own behavior; otherwise a single body.
  */
 function addPlaced(simulation: Simulation, d: PlacedDrawing) {
   const info = { label: d.label };
@@ -54,6 +56,8 @@ function addPlaced(simulation: Simulation, d: PlacedDrawing) {
   if (d.label === "circle") return addDrawnBall(simulation, d.strokes, info);
   if (d.label === "hot air balloon") return addBalloon(simulation, d.strokes, info);
   if (d.label === "parachute") return addParachute(simulation, d.strokes, info);
+  if (d.label === "zigzag") return addSpring(simulation, d.strokes, info);
+  if (d.label === "cannon") return addCannon(simulation, d.strokes, info);
   return addDrawingBody(simulation.world, d.strokes, info);
 }
 
@@ -147,12 +151,20 @@ export default function Play() {
     const moves = drawings.some((d) => !d.isStatic);
     const missingWheels = drawings.some((d) => WHEELED.has(d.label) && d.wheels.length === 0);
     const next = missingWheels ? "Draw wheels as round loops at the bottom."
+      : has("cannon") ? "Press Play, then tap the cannon to fire!"
       : drives ? "Press Play and watch it drive!"
       : has("hot air balloon") ? "Press Play and watch it float up!"
       : has("parachute") ? "Press Play and watch it float down!"
       : has("circle") ? "Press Play and watch it bounce!"
+      : has("zigzag") ? "Drop or drive something onto the spring!"
       : moves ? "Press Play to drop it." : "It stays where you drew it.";
     setMessage(`${sentence.replace(/[a-z]/, (c) => c.toUpperCase())}! ${next}`); // "🚗 A car…"
+  }
+
+  /** A tap on the canvas while playing: fire the cannon under the finger, if there is one. */
+  function tap(x: number, y: number) {
+    const cannon = cannonAt(simulation.world, x, y);
+    if (cannon && fireCannon(simulation, cannon)) setMessage("Boom! 💥");
   }
 
   function stopEngines() {
@@ -211,7 +223,7 @@ export default function Play() {
         </button>
         <label className="ml-2 flex items-center gap-2 text-sm text-slate-600">
           <input type="checkbox" checked={showParts} onChange={(e) => setShowParts(e.target.checked)} />
-          Show wheels
+          Show parts
         </label>
       </div>
 
@@ -224,11 +236,13 @@ export default function Play() {
         onStrokesChange={setStrokes}
         drawingEnabled={!running}
         showParts={showParts}
+        onTap={tap}
       />
       <p className="mt-2 text-sm text-slate-500">
         Tip: you can draw several things before pressing Done: things that don&apos;t touch become separate
         objects, and long straight lines become ramps. Bigger wheels drive faster; lumpy wheels ride bumpy;
-        bigger balloons rise faster; wider parachutes fall more slowly.
+        bigger balloons rise faster; wider parachutes fall more slowly. Springs with more zigzags launch higher,
+        and a cannon fires the way its barrel points (tap it while playing): longer barrels fire faster.
       </p>
     </main>
   );
