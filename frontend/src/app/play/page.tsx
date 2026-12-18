@@ -16,6 +16,7 @@ import { addBalloon, addDrawnBall, addParachute } from "@/physics/objects";
 import { addBoundaries } from "@/physics/scene";
 import { Simulation } from "@/physics/simulation";
 import { addSpring } from "@/physics/spring";
+import { sketchBody, sketchHelicopter, sketchVehicle } from "@/render/sketch";
 import { addVehicle, stopAllEngines, VEHICLE_SPECS } from "@/physics/vehicle";
 import { toMeters } from "@/physics/units";
 
@@ -42,18 +43,32 @@ const MIN_CONFIDENCE = 0.5;
 const toPoints = ([xs, ys]: Stroke): Point[] => xs.map((x, i) => [x, ys[i]] as Point);
 
 /**
- * Create the physics for a placed drawing: a vehicle (chassis + wheels on motorized
- * axles) if it's a wheeled object with wheels; a ball, balloon, parachute, spring,
- * cannon, helicopter or airplane with its own behavior; otherwise a single body.
+ * Create the physics for a placed drawing, and attach the player's strokes to it so
+ * the drawing itself is shown moving (the hand-drawn look).
  */
 function addPlaced(simulation: Simulation, d: PlacedDrawing) {
+  const spec = VEHICLE_SPECS[d.label];
+  if (spec && d.wheels.length > 0 && !d.isStatic) {
+    const vehicle = addVehicle(simulation.world, d.strokes, d.wheels, { label: d.label }, spec, simulation);
+    if (vehicle) {
+      sketchVehicle(vehicle, d.strokes, d.wheels);
+      return vehicle.chassis;
+    }
+  }
+  const body = addBody(simulation, d);
+  if (body && d.label === "helicopter" && !d.isStatic) sketchHelicopter(body, d.strokes);
+  else if (body) sketchBody(body, d.strokes);
+  return body;
+}
+
+/**
+ * The physics for a placed drawing that isn't a vehicle with wheels: a fixed ramp;
+ * a ball, balloon, parachute, spring, cannon, helicopter or airplane with its own
+ * behavior; otherwise a single body that falls and tumbles.
+ */
+function addBody(simulation: Simulation, d: PlacedDrawing) {
   const info = { label: d.label };
   if (d.isStatic) return addDrawingBody(simulation.world, d.strokes, info, { isStatic: true });
-  const spec = VEHICLE_SPECS[d.label];
-  if (spec && d.wheels.length > 0) {
-    const vehicle = addVehicle(simulation.world, d.strokes, d.wheels, info, spec, simulation);
-    if (vehicle) return vehicle.chassis;
-  }
   if (d.label === "circle") return addDrawnBall(simulation, d.strokes, info);
   if (d.label === "hot air balloon") return addBalloon(simulation, d.strokes, info);
   if (d.label === "parachute") return addParachute(simulation, d.strokes, info);
@@ -86,6 +101,7 @@ export default function Play() {
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState(START_MESSAGE);
+  const [physicsView, setPhysicsView] = useState(false); // the engine's shapes instead of the drawing
   const [showParts, setShowParts] = useState(true);
   const classifier = useRef<SketchClassifier | null>(null);
 
@@ -230,6 +246,10 @@ export default function Play() {
           <input type="checkbox" checked={showParts} onChange={(e) => setShowParts(e.target.checked)} />
           Show parts
         </label>
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          <input type="checkbox" checked={physicsView} onChange={(e) => setPhysicsView(e.target.checked)} />
+          Physics view
+        </label>
       </div>
 
       <GameCanvas
@@ -242,6 +262,7 @@ export default function Play() {
         drawingEnabled={!running}
         showParts={showParts}
         onTap={tap}
+        physicsView={physicsView}
       />
       <p className="mt-2 text-sm text-slate-500">
         Tip: you can draw several things before pressing Done: things that don&apos;t touch become separate

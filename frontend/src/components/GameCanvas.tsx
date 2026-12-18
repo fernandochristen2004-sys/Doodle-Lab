@@ -5,6 +5,7 @@ import { drawWorld } from "@/physics/draw";
 import type { DrawingInfo } from "@/physics/drawingBody";
 import { FixedStepper, type Simulation } from "@/physics/simulation";
 import type { CannonPart } from "@/physics/cannon";
+import { drawSketchWorld } from "@/render/drawSketch";
 import type { SpringPart } from "@/physics/spring";
 import type { DrawingPart } from "@/physics/vehicle";
 import { PIXELS_PER_METER, toMeters } from "@/physics/units";
@@ -21,6 +22,7 @@ interface GameCanvasProps {
   drawingEnabled: boolean;
   showParts?: boolean; // show detected parts: wheels, cannon aim, spring direction
   onTap?: (x: number, y: number) => void; // a tap while not drawing, in metres (fires cannons)
+  physicsView?: boolean; // show the physics engine's shapes instead of the hand-drawn look
 }
 
 /**
@@ -28,7 +30,7 @@ interface GameCanvasProps {
  * object, and lets the player draw new objects straight into the world.
  */
 export default function GameCanvas({ simulation, running, width, height, strokes, onStrokesChange,
-  drawingEnabled, showParts = false, onTap }: GameCanvasProps) {
+  drawingEnabled, showParts = false, onTap, physicsView = false }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const current = useRef<Stroke | null>(null); // the stroke under the pen right now
   const strokesRef = useRef(strokes); // latest strokes, readable from the animation loop
@@ -53,7 +55,8 @@ export default function GameCanvas({ simulation, running, width, height, strokes
       if (running) stepper.advance(elapsed);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawWorld(ctx, simulation.world, width, height);
+      if (physicsView) drawWorld(ctx, simulation.world, width, height);
+      else drawSketchWorld(ctx, simulation.world, width, height);
       if (showParts) drawParts(ctx, simulation);
       drawLabels(ctx, simulation);
       const pen = current.current ? [...strokesRef.current, current.current] : strokesRef.current;
@@ -62,7 +65,7 @@ export default function GameCanvas({ simulation, running, width, height, strokes
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [simulation, running, width, height, showParts]);
+  }, [simulation, running, width, height, showParts, physicsView]);
 
   function pointFrom(event: React.PointerEvent<HTMLCanvasElement>): [number, number] {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -134,16 +137,23 @@ function drawPen(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
 
 /** A small "🚗 car" tag above every drawn object. */
 function drawLabels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
-  ctx.font = "14px sans-serif";
+  ctx.font = "15px 'Comic Sans MS', 'Chalkboard SE', 'Comic Neue', sans-serif"; // a friendly, handwritten feel
   ctx.textAlign = "center";
   ctx.fillStyle = "#334155";
   for (let body = simulation.world.getBodyList(); body; body = body.getNext()) {
     const info = body.getUserData() as DrawingInfo | null;
     if (!info?.label) continue;
     let top = body.getPosition().y; // the highest point of the object (y grows downwards)
-    for (let f = body.getFixtureList(); f; f = f.getNext()) top = Math.min(top, f.getAABB(0).lowerBound.y);
+    let bottom = top;
+    for (let f = body.getFixtureList(); f; f = f.getNext()) {
+      top = Math.min(top, f.getAABB(0).lowerBound.y);
+      bottom = Math.max(bottom, f.getAABB(0).upperBound.y);
+    }
     const { emoji, name } = gameLabel(info.label);
-    ctx.fillText(`${emoji} ${name}`, body.getPosition().x * PIXELS_PER_METER, top * PIXELS_PER_METER - 8);
+    // A spring's launch arrow points up from it, so its name goes underneath instead
+    const below = (info as { part?: string }).part === "spring";
+    const y = below ? bottom * PIXELS_PER_METER + 18 : top * PIXELS_PER_METER - 8;
+    ctx.fillText(`${emoji} ${name}`, body.getPosition().x * PIXELS_PER_METER, y);
   }
 }
 
