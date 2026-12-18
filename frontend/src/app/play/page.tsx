@@ -11,6 +11,7 @@ import { boundingBox, isLineLike, type Point } from "@/physics/geometry";
 import { splitDrawing } from "@/physics/split";
 import { detectWheels, looksLikeBoard, type Wheel } from "@/physics/parts";
 import { addCannon, cannonAt, fireCannon } from "@/physics/cannon";
+import { addAirplane, addHelicopter, stopAllRotors } from "@/physics/flying";
 import { addBalloon, addDrawnBall, addParachute } from "@/physics/objects";
 import { addBoundaries } from "@/physics/scene";
 import { Simulation } from "@/physics/simulation";
@@ -42,8 +43,8 @@ const toPoints = ([xs, ys]: Stroke): Point[] => xs.map((x, i) => [x, ys[i]] as P
 
 /**
  * Create the physics for a placed drawing: a vehicle (chassis + wheels on motorized
- * axles) if it's a wheeled object with wheels; a ball, balloon, parachute, spring or
- * cannon with its own behavior; otherwise a single body.
+ * axles) if it's a wheeled object with wheels; a ball, balloon, parachute, spring,
+ * cannon, helicopter or airplane with its own behavior; otherwise a single body.
  */
 function addPlaced(simulation: Simulation, d: PlacedDrawing) {
   const info = { label: d.label };
@@ -58,6 +59,8 @@ function addPlaced(simulation: Simulation, d: PlacedDrawing) {
   if (d.label === "parachute") return addParachute(simulation, d.strokes, info);
   if (d.label === "zigzag") return addSpring(simulation, d.strokes, info);
   if (d.label === "cannon") return addCannon(simulation, d.strokes, info);
+  if (d.label === "helicopter") return addHelicopter(simulation, d.strokes, info);
+  if (d.label === "airplane") return addAirplane(simulation, d.strokes, info);
   return addDrawingBody(simulation.world, d.strokes, info);
 }
 
@@ -153,6 +156,8 @@ export default function Play() {
     const next = missingWheels ? "Draw wheels as round loops at the bottom."
       : has("cannon") ? "Press Play, then tap the cannon to fire!"
       : drives ? "Press Play and watch it drive!"
+      : has("helicopter") ? "Press Play and watch its rotor spin!"
+      : has("airplane") ? "Press Play and watch it glide!"
       : has("hot air balloon") ? "Press Play and watch it float up!"
       : has("parachute") ? "Press Play and watch it float down!"
       : has("circle") ? "Press Play and watch it bounce!"
@@ -168,8 +173,8 @@ export default function Play() {
   }
 
   function stopEngines() {
-    const stopped = stopAllEngines(simulation.world);
-    setMessage(stopped > 0 ? "Engines off: everything rolls to a stop." : "No engines are running.");
+    const stopped = stopAllEngines(simulation.world) + stopAllRotors(simulation.world);
+    setMessage(stopped > 0 ? "Engines off: cars roll to a stop and helicopters drop." : "No engines are running.");
   }
 
   function reset() {
@@ -243,6 +248,7 @@ export default function Play() {
         objects, and long straight lines become ramps. Bigger wheels drive faster; lumpy wheels ride bumpy;
         bigger balloons rise faster; wider parachutes fall more slowly. Springs with more zigzags launch higher,
         and a cannon fires the way its barrel points (tap it while playing): longer barrels fire faster.
+        Helicopters with bigger rotors climb faster; airplanes with bigger wings glide further.
       </p>
     </main>
   );
