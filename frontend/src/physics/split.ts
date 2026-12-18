@@ -7,8 +7,8 @@
  *      the gap between them is small compared to their combined size, so a
  *      parachutist hanging under the canopy or wheels drawn with a small gap stay
  *      attached, while a ball drawn far from a car becomes its own thing.
- *   2. In each group, a long, nearly straight line that is much wider than the
- *      rest of the group becomes a RAMP (fixed), even if a car was drawn standing
+ *   2. In each group, a long, nearly straight line that is much wider than each
+ *      thing touching it becomes a RAMP (fixed), even if a car was drawn standing
  *      on it. The rest is split again by gaps, so two cars drawn on one ramp
  *      become two cars. Curved lines (hills) are NOT ramps: they stay objects.
  *
@@ -25,7 +25,7 @@ export const MIN_GAP_PX = 25; // pieces closer than this always belong together
 export const GAP_SHARE = 0.15; // ...or closer than 15% of the two pieces' combined size
 export const MIN_RAMP_LENGTH_PX = 150; // shorter lines are objects (a stick), not ramps
 export const MAX_RAMP_BEND = 1.2; // stroke length / end-to-end distance: nearly straight only
-export const RAMP_DOMINANCE = 1.3; // a ramp must be 1.3x wider than the rest of its group
+export const RAMP_DOMINANCE = 1.3; // a ramp must be 1.3x wider than anything standing on it
 
 export interface SplitDrawing {
   ramps: Stroke[]; // each one becomes a fixed ramp on its own
@@ -121,9 +121,14 @@ export function splitDrawing(strokes: Stroke[]): SplitDrawing {
     const candidates = group.filter((i) => isRampLike(paths[i]));
     const widest = candidates.sort((a, b) => widthOf([b]) - widthOf([a]))[0];
     const rest = group.filter((i) => i !== widest);
-    if (widest !== undefined && widthOf([widest]) >= RAMP_DOMINANCE * widthOf(rest)) {
+    // Compare with each thing that stood on it, not with all of them together: a car
+    // and a spring drawn far apart on one long ramp are each much narrower than the
+    // ramp, even though together they span almost all of it
+    const standing = rest.length ? regroup(rest) : [];
+    const widestStanding = Math.max(0, ...standing.map(widthOf));
+    if (widest !== undefined && widthOf([widest]) >= RAMP_DOMINANCE * widestStanding) {
       ramps.push(widest);
-      if (rest.length) pending.push(...regroup(rest)); // what stood on it may be several objects
+      pending.push(...standing); // what stood on it may be several objects
     } else {
       objects.push(group);
     }

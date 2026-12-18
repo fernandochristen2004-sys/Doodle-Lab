@@ -50,6 +50,14 @@ describe("splitDrawing", () => {
     expect(result.objects).toHaveLength(2);
   });
 
+  it("separates a car and a spring standing far apart on one long ramp", () => {
+    // Together they span almost the whole ramp, but each one is much narrower than it
+    const spring: Stroke = [[580, 610, 640, 670, 700, 730, 760], [377, 320, 389, 330, 402, 345, 415]];
+    const result = splitDrawing([ramp, ...car(80, 306), spring]);
+    expect(result.ramps).toEqual([ramp]);
+    expect(result.objects).toHaveLength(2); // the car, and the spring
+  });
+
   it("keeps wheels drawn with a small gap, but separates a circle drawn far away", () => {
     const body = car(100, 300)[0];
     expect(splitDrawing([body, circle(135, 300, 15), circle(215, 300, 15)]).objects).toHaveLength(1); // ~5 px gaps
