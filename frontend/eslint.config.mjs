@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // ONNX Runtime's engine, copied from node_modules by the postinstall script (not our code)
+    "public/ort/**",
   ]),
 ]);
 
