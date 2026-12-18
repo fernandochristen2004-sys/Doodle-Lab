@@ -1,6 +1,7 @@
 /**
- * Report: how my own drawn balls, balloons and parachutes behave
- * (data/eval/my_drawings.json, made with the test kit).
+ * Reports on my own drawings (data/eval/my_drawings.json, made with the test kit):
+ *   1. how my balls, balloons and parachutes behave
+ *   2. where my cannons aim and how strong my springs are
  *
  * Run it with:  npx vitest run src/physics/objects.eval.test.ts --reporter=verbose
  * It's skipped automatically if the file isn't there.
@@ -10,6 +11,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Body } from "planck";
 import type { Stroke } from "../ml/render";
+import { cannonSpeed, findBarrel } from "./cannon";
+import { analyzeSpring, springLaunchSpeed } from "./spring";
 import { addBalloon, addDrawnBall, addParachute, ballCircle, balloonEnvelope, parachuteCanopy } from "./objects";
 import { addBoundaries } from "./scene";
 import { Simulation } from "./simulation";
@@ -62,5 +65,29 @@ describe.skipIf(!existsSync(FILE))("my balls, balloons and parachutes", () => {
     }
     console.log(`\n${lines.join("\n")}\n`);
     expect(of("circle").every((d) => watch(addDrawnBall, d.strokes, d.label, 0.1) !== null)).toBe(true);
+  });
+
+  it("aims my cannons and measures my springs", () => {
+    const { drawings } = JSON.parse(readFileSync(FILE, "utf8")) as {
+      drawings: { label: string; strokes: Stroke[] }[];
+    };
+    const lines: string[] = [];
+    const f = (n: number) => n.toFixed(1);
+    const degrees = (dx: number, dy: number) => Math.round((Math.atan2(-dy, dx) * 180) / Math.PI); // 0 = right, 90 = up
+
+    lines.push("Cannons (aim: 0° = right, 90° = straight up; barrel length; firing speed):");
+    for (const d of drawings.filter((x) => x.label === "cannon")) {
+      const b = findBarrel(d.strokes)!;
+      const aim = degrees(b.muzzle[0] - b.breech[0], b.muzzle[1] - b.breech[1]);
+      lines.push(`  aim ${aim}°, barrel ${f(toMeters(b.length))} m -> ${f(cannonSpeed(toMeters(b.length)))} m/s`);
+    }
+    lines.push("Springs (zigzag corners, height, launch direction, launch speed):");
+    for (const d of drawings.filter((x) => x.label === "zigzag")) {
+      const s = analyzeSpring(d.strokes)!;
+      const speed = springLaunchSpeed(s.corners, toMeters(s.height));
+      lines.push(`  ${s.corners} corners, ${f(toMeters(s.height))} m tall, launches at ${degrees(s.direction[0], s.direction[1])}° -> ${f(speed)} m/s`);
+    }
+    console.log(`\n${lines.join("\n")}\n`);
+    expect(lines.length).toBeGreaterThan(2);
   });
 });
