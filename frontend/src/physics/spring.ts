@@ -6,8 +6,9 @@
  *
  * A spring stays exactly where it was drawn (like a ramp), so players can put one
  * at the bottom of a ramp or under a falling ball. Its pad is the zigzag's tightest
- * rectangle (at any angle). It launches straight up, unless it's a long flat zigzag
- * clearly drawn on a slant: then it launches at an angle, like a tilted trampoline.
+ * rectangle (at any angle). It launches straight up from a level pad, unless it's a
+ * long flat zigzag clearly drawn on a slant: then the pad tilts with it and it
+ * launches at an angle, like a tilted trampoline.
  */
 import { Box, Vec2, type Body, type Contact } from "planck";
 import type { Stroke } from "../ml/render";
@@ -108,11 +109,17 @@ export function analyzeSpring(strokes: Stroke[]): SpringShape | null {
     { dir: across, height: rect.width }, { dir: [-across[0], -across[1]], height: rect.width },
     { dir: along, height: rect.length }, { dir: [-along[0], -along[1]], height: rect.length },
   ];
-  let up = faces.reduce((a, b) => (b.dir[1] < a.dir[1] ? b : a)); // most negative y = most upward
+  const up = faces.reduce((a, b) => (b.dir[1] < a.dir[1] ? b : a)); // most negative y = most upward
   const tiltDegrees = (Math.acos(Math.min(1, -up.dir[1])) * 180) / Math.PI;
   const longAndFlat = rect.width > 0 && rect.length / rect.width >= MIN_TILT_ASPECT;
   if (!longAndFlat || tiltDegrees < MIN_TILT_DEGREES || tiltDegrees > MAX_TILT_DEGREES) {
-    up = { dir: [0, -1], height: boundingBox(all).height };
+    // Launches straight up, so the pad is level too (the drawing's plain box): a messy
+    // zigzag's slight drift shouldn't tilt the pad and make things land on a slope
+    const level = boundingBox(all);
+    return {
+      center: [level.minX + level.width / 2, level.minY + level.height / 2],
+      length: level.width, width: level.height, angle: 0, corners, direction: [0, -1], height: level.height,
+    };
   }
   return { center, length: rect.length, width: rect.width, angle: rect.angle, corners, direction: up.dir, height: up.height };
 }

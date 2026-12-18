@@ -97,6 +97,13 @@ describe("spring strength and direction", () => {
     const { direction } = analyzeSpring([zigzag(300, 400, 3, 60, 25, (-30 * Math.PI) / 180)])!;
     expect(direction).toEqual([0, -1]);
   });
+
+  it("has a level pad when it launches straight up, even if the zigzag drifts", () => {
+    const drifting = zigzag(300, 400, 8, 40, 25, (-10 * Math.PI) / 180); // slopes 10° by accident
+    const shape = analyzeSpring([drifting])!;
+    expect(shape.direction).toEqual([0, -1]);
+    expect(shape.angle).toBe(0);
+  });
 });
 
 describe("spring in the world", () => {
