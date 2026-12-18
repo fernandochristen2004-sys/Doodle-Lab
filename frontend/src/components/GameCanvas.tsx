@@ -4,8 +4,10 @@ import { useEffect, useRef } from "react";
 import { drawWorld } from "@/physics/draw";
 import type { DrawingInfo } from "@/physics/drawingBody";
 import { FixedStepper, type Simulation } from "@/physics/simulation";
+import type { CannonPart } from "@/physics/cannon";
+import type { SpringPart } from "@/physics/spring";
 import type { DrawingPart } from "@/physics/vehicle";
-import { PIXELS_PER_METER } from "@/physics/units";
+import { PIXELS_PER_METER, toMeters } from "@/physics/units";
 import { gameLabel } from "@/ml/labels";
 import type { Stroke } from "@/ml/render";
 
@@ -17,7 +19,8 @@ interface GameCanvasProps {
   strokes: Stroke[]; // the drawing in progress (not yet a physics body)
   onStrokesChange: (strokes: Stroke[]) => void;
   drawingEnabled: boolean;
-  showParts?: boolean; // outline detected wheels (a debug view of part detection)
+  showParts?: boolean; // show detected parts: wheels, cannon aim, spring direction
+  onTap?: (x: number, y: number) => void; // a tap while not drawing, in metres (fires cannons)
 }
 
 /**
@@ -25,7 +28,7 @@ interface GameCanvasProps {
  * object, and lets the player draw new objects straight into the world.
  */
 export default function GameCanvas({ simulation, running, width, height, strokes, onStrokesChange,
-  drawingEnabled, showParts = false }: GameCanvasProps) {
+  drawingEnabled, showParts = false, onTap }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const current = useRef<Stroke | null>(null); // the stroke under the pen right now
   const strokesRef = useRef(strokes); // latest strokes, readable from the animation loop
@@ -51,7 +54,7 @@ export default function GameCanvas({ simulation, running, width, height, strokes
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawWorld(ctx, simulation.world, width, height);
-      if (showParts) drawWheels(ctx, simulation);
+      if (showParts) drawParts(ctx, simulation);
       drawLabels(ctx, simulation);
       const pen = current.current ? [...strokesRef.current, current.current] : strokesRef.current;
       drawPen(ctx, pen);
@@ -70,7 +73,11 @@ export default function GameCanvas({ simulation, running, width, height, strokes
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (!drawingEnabled) return;
+    if (!drawingEnabled) {
+      const [x, y] = pointFrom(event);
+      onTap?.(toMeters(x), toMeters(y));
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     const [x, y] = pointFrom(event);
     current.current = [[x], [y]];
@@ -140,8 +147,30 @@ function drawLabels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
   }
 }
 
-/** Part detection overlay: a dashed orange ring and the radius on every wheel. */
-function drawWheels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
+/** An arrow from (x, y) along (dx, dy) for `length` pixels, with a label at its tip. */
+function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number, length: number, label: string) {
+  const tx = x + dx * length, ty = y + dy * length;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(tx, ty);
+  ctx.stroke();
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath(); // the arrowhead
+  ctx.moveTo(tx, ty);
+  ctx.lineTo(tx - 10 * dx + 6 * dy, ty - 10 * dy - 6 * dx);
+  ctx.lineTo(tx - 10 * dx - 6 * dy, ty - 10 * dy + 6 * dx);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.fillText(label, tx + dx * 14, ty + dy * 14 + 4);
+}
+
+/**
+ * Part detection overlay: a dashed orange ring and the radius on every wheel,
+ * the aim and power of every cannon, and the launch direction of every spring.
+ */
+function drawParts(ctx: CanvasRenderingContext2D, simulation: Simulation) {
   ctx.save();
   ctx.strokeStyle = "#ea580c";
   ctx.fillStyle = "#ea580c";
@@ -150,7 +179,20 @@ function drawWheels(ctx: CanvasRenderingContext2D, simulation: Simulation) {
   ctx.font = "11px sans-serif";
   ctx.textAlign = "center";
   for (let body = simulation.world.getBodyList(); body; body = body.getNext()) {
-    const part = body.getUserData() as DrawingPart | null;
+    const data = body.getUserData() as DrawingPart | CannonPart | SpringPart | null;
+    if (data?.part === "cannon") {
+      const [mx, my] = data.muzzle;
+      arrow(ctx, mx * PIXELS_PER_METER, my * PIXELS_PER_METER, data.direction[0], data.direction[1],
+        data.speed * 3, `${data.speed.toFixed(0)} m/s`);
+      continue;
+    }
+    if (data?.part === "spring") {
+      const p = body.getPosition();
+      arrow(ctx, p.x * PIXELS_PER_METER, p.y * PIXELS_PER_METER, data.direction[0], data.direction[1],
+        data.launchSpeed * 3, `${data.launchSpeed.toFixed(0)} m/s`);
+      continue;
+    }
+    const part = data;
     if (part?.part !== "wheel") continue;
     const x = body.getPosition().x * PIXELS_PER_METER;
     const y = body.getPosition().y * PIXELS_PER_METER;
