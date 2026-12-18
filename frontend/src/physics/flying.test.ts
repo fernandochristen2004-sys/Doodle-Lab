@@ -64,6 +64,24 @@ describe("helicopter", () => {
     expect(rotor.span).toBeCloseTo(120, -1);
   });
 
+  it("finds the rotor when the cabin is an open line (not a closed loop)", () => {
+    // Like a real drawing: an open dome for the cabin, closed skids below, a flower rotor on top
+    const dome: Stroke = [[230, 240, 270, 320, 360, 370], [400, 340, 310, 310, 340, 400]]; // open at the bottom
+    const skids = ellipse(300, 440, 90, 12);
+    const flower = [ellipse(280, 270, 25, 12), ellipse(320, 270, 25, 12)];
+    const rotor = findRotor([dome, skids, ...flower])!;
+    expect(rotor.rotorStrokes).toEqual([2, 3]); // the flower only, not the cabin or skids
+  });
+
+  it("finds the rotor when it's drawn bigger than the cabin", () => {
+    const cabin = ellipse(300, 380, 60, 40);
+    const bigRotor: Stroke = [[160, 300, 440, 300, 160], [300, 265, 300, 335, 300]]; // a closed blade, bigger than the cabin
+    const skids = ellipse(300, 440, 80, 10);
+    const rotor = findRotor([bigRotor, cabin, skids])!;
+    expect(rotor.rotorStrokes).toEqual([0]);
+    expect(rotor.span).toBeGreaterThan(250);
+  });
+
   it("spins its rotor around the hub", () => {
     const { sim, body } = scene((s) => addHelicopter(s, helicopter(400, 380), { label: "helicopter" }));
     run(sim, 1.5);

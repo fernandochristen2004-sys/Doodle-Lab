@@ -75,7 +75,8 @@ export interface RotorShape {
 }
 
 /**
- * Find the rotor: everything drawn mostly ABOVE the cabin (the biggest closed loop).
+ * Find the rotor: everything drawn mostly ABOVE the cabin (the biggest shape with
+ * something drawn on top of it).
  * A nearly upright line under the rotor is the mast: it stays with the cabin, and
  * its top end is the hub. Without a mast, the hub is the middle of the rotor.
  * Kids draw rotors seen from the side (a line) or from above (a flower of blades);
@@ -85,8 +86,20 @@ export function findRotor(strokes: Stroke[]): RotorShape | null {
   const paths = strokes.map(toPoints);
   const usable = paths.map((_, i) => i).filter((i) => paths[i].length > 0);
   if (usable.length < 2) return null; // one stroke: nothing separate to spin
-  const cabin = usable.reduce((a, b) => (areaOf(paths[b], false) > areaOf(paths[a], false) ? b : a));
-  const cabinTop = boundingBox(paths[cabin]).minY;
+  // The cabin is the biggest shape that has something drawn above it (the rotor sits on
+  // top of the cabin). Not simply the biggest closed shape: kids draw open cabins, and
+  // rotors bigger than the cabin, so that picked the skids or the rotor itself.
+  const boxes = paths.map((p) => (p.length > 0 ? boundingBox(p) : null));
+  const hasSomethingAbove = (i: number) => usable.some((j) => {
+    if (j === i) return false;
+    const me = boxes[i]!, other = boxes[j]!;
+    const overlapsSideways = other.minX < me.minX + me.width && me.minX < other.minX + other.width;
+    return overlapsSideways && other.minY + other.height / 2 < me.minY + 0.25 * me.height;
+  });
+  const biggest = (indices: number[]) => indices.reduce((a, b) => (areaOf(paths[b]) > areaOf(paths[a]) ? b : a));
+  const candidates = usable.filter(hasSomethingAbove);
+  const cabin = biggest(candidates.length > 0 ? candidates : usable);
+  const cabinTop = boxes[cabin]!.minY;
 
   const isMast = (i: number) => {
     const box = boundingBox(paths[i]);
