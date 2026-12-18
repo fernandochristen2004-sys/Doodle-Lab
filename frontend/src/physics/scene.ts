@@ -16,11 +16,12 @@ export const MATERIALS = {
   rubber: { density: 0.8, friction: 0.9, restitution: 0.6 },
 } satisfies Record<string, Material>;
 
-/** Floor and side walls around a width x height (metres) area. */
+/** Floor, ceiling and side walls around a width x height (metres) area. The ceiling stops balloons floating away. */
 export function addBoundaries(world: World, width: number, height: number): Body {
   const bounds = world.createBody(); // static: never moves
   const m = MATERIALS.ground;
   bounds.createFixture(new Edge(new Vec2(0, height), new Vec2(width, height)), m); // floor
+  bounds.createFixture(new Edge(new Vec2(0, 0), new Vec2(width, 0)), m); // ceiling
   bounds.createFixture(new Edge(new Vec2(0, 0), new Vec2(0, height)), m); // left wall
   bounds.createFixture(new Edge(new Vec2(width, 0), new Vec2(width, height)), m); // right wall
   return bounds;
