@@ -43,6 +43,7 @@ const CLEAR_FIN = 0.1; // the tail must rise at least 10% of the body's length h
 export interface RotorPart {
   part: "rotor";
   helicopter: Body;
+  strokeIndices: number[]; // which of the drawing's strokes are the rotor (to draw them spinning)
 }
 
 export interface HelicopterPart {
@@ -158,7 +159,7 @@ export function addHelicopter(simulation: Simulation, strokes: Stroke[], info: D
       }
       blades.resetMassData();
       blades.setSleepingAllowed(false);
-      const rotorPart: RotorPart = { part: "rotor", helicopter: body };
+      const rotorPart: RotorPart = { part: "rotor", helicopter: body, strokeIndices: rotor.rotorStrokes };
       blades.setUserData(rotorPart);
       joint = world.createJoint(new RevoluteJoint({
         enableMotor: true, motorSpeed: 0, maxMotorTorque: 1000,
