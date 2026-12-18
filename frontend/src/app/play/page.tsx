@@ -10,6 +10,7 @@ import { addDrawingBody, MIN_DRAWING_SIZE_PX } from "@/physics/drawingBody";
 import { boundingBox, isLineLike, type Point } from "@/physics/geometry";
 import { splitDrawing } from "@/physics/split";
 import { detectWheels, looksLikeBoard, type Wheel } from "@/physics/parts";
+import { addBalloon, addDrawnBall, addParachute } from "@/physics/objects";
 import { addBoundaries } from "@/physics/scene";
 import { Simulation } from "@/physics/simulation";
 import { addVehicle, stopAllEngines, VEHICLE_SPECS } from "@/physics/vehicle";
@@ -39,15 +40,21 @@ const toPoints = ([xs, ys]: Stroke): Point[] => xs.map((x, i) => [x, ys[i]] as P
 
 /**
  * Create the physics for a placed drawing: a vehicle (chassis + wheels on motorized
- * axles) if it's a wheeled object with wheels, otherwise a single body.
+ * axles) if it's a wheeled object with wheels, a ball, balloon or parachute with
+ * its own behavior, otherwise a single body.
  */
 function addPlaced(simulation: Simulation, d: PlacedDrawing) {
+  const info = { label: d.label };
+  if (d.isStatic) return addDrawingBody(simulation.world, d.strokes, info, { isStatic: true });
   const spec = VEHICLE_SPECS[d.label];
-  if (spec && d.wheels.length > 0 && !d.isStatic) {
-    const vehicle = addVehicle(simulation.world, d.strokes, d.wheels, { label: d.label }, spec, simulation);
+  if (spec && d.wheels.length > 0) {
+    const vehicle = addVehicle(simulation.world, d.strokes, d.wheels, info, spec, simulation);
     if (vehicle) return vehicle.chassis;
   }
-  return addDrawingBody(simulation.world, d.strokes, { label: d.label }, { isStatic: d.isStatic });
+  if (d.label === "circle") return addDrawnBall(simulation, d.strokes, info);
+  if (d.label === "hot air balloon") return addBalloon(simulation, d.strokes, info);
+  if (d.label === "parachute") return addParachute(simulation, d.strokes, info);
+  return addDrawingBody(simulation.world, d.strokes, info);
 }
 
 function buildScene(placed: PlacedDrawing[]) {
@@ -136,10 +143,14 @@ export default function Play() {
     const sentence = list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
     const drawings = added.map((a) => a.drawing);
     const drives = drawings.some((d) => (VEHICLE_SPECS[d.label]?.motorSpeed ?? 0) > 0 && d.wheels.length > 0);
+    const has = (label: string) => drawings.some((d) => d.label === label);
     const moves = drawings.some((d) => !d.isStatic);
     const missingWheels = drawings.some((d) => WHEELED.has(d.label) && d.wheels.length === 0);
     const next = missingWheels ? "Draw wheels as round loops at the bottom."
       : drives ? "Press Play and watch it drive!"
+      : has("hot air balloon") ? "Press Play and watch it float up!"
+      : has("parachute") ? "Press Play and watch it float down!"
+      : has("circle") ? "Press Play and watch it bounce!"
       : moves ? "Press Play to drop it." : "It stays where you drew it.";
     setMessage(`${sentence.replace(/[a-z]/, (c) => c.toUpperCase())}! ${next}`); // "🚗 A car…"
   }
@@ -216,7 +227,8 @@ export default function Play() {
       />
       <p className="mt-2 text-sm text-slate-500">
         Tip: you can draw several things before pressing Done: things that don&apos;t touch become separate
-        objects, and long straight lines become ramps. Bigger wheels drive faster; lumpy wheels ride bumpy.
+        objects, and long straight lines become ramps. Bigger wheels drive faster; lumpy wheels ride bumpy;
+        bigger balloons rise faster; wider parachutes fall more slowly.
       </p>
     </main>
   );
