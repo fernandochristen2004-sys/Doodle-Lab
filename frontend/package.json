@@ -16,7 +16,8 @@
     "planck": "^1.5.1",
     "poly-decomp-es": "^0.4.2",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "roughjs": "^4.6.6"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
