@@ -4,10 +4,12 @@ Reads every data/raw/*.ndjson file (one category each), renders each drawing
 with ml/src/render.py, splits each class 80/10/10 into train/val/test, and
 saves everything to one compressed .npz file.
 
-Some Quick, Draw! categories are merged into one class (MERGE_INTO): the game's
-"ball" class (named "circle") is plain circles + soccer balls + basketballs,
-because kids draw balls with patterns. A merged class takes an equal share from
-each source, so every class still has the same number of drawings.
+Some Quick, Draw! categories are merged into one class (MERGE_INTO), because
+kids draw many kinds of one thing: the game's "ball" class (named "circle") is
+plain circles + soccer balls + basketballs, "boat" (named "sailboat") is
+sailboats + speedboats + canoes + cruise ships, and "tree" includes palm trees.
+A merged class takes an equal share from each source, so every class still has
+the same number of drawings.
 
 Usage (from the repo root):
     python ml/scripts/prepare_data.py                     # all drawings
@@ -28,8 +30,12 @@ from render import IMAGE_SIZE, render_strokes  # noqa: E402
 
 # Quick, Draw! category -> the class it's trained as
 MERGE_INTO = {
-    "soccer ball": "circle",
+    "soccer ball": "circle",  # ball = circles + soccer balls + basketballs
     "basketball": "circle",
+    "speedboat": "sailboat",  # boat = sailboats + speedboats + canoes + cruise ships
+    "canoe": "sailboat",
+    "cruise ship": "sailboat",
+    "palm tree": "tree",  # tree = trees + palm trees
 }
 
 
@@ -78,7 +84,7 @@ def main() -> None:
     for label, name in enumerate(classes):
         start = time.time()
         paths = sources[name]
-        # Equal share from each source: 30,000 = 10,000 circles + 10,000 soccer balls + 10,000 basketballs
+        # Equal share from each source: e.g. ball = 10,000 circles + 10,000 soccer balls + 10,000 basketballs
         share = per_class // len(paths)
         drawings = [d for p in paths for d in load_drawings(p, share)]
 

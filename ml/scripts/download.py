@@ -44,10 +44,14 @@ CATEGORIES = {
     "cloud": "bouncy cloud in the sky",
     "tree": "fixed bumper",
     "star": "pinball bumper",
-    # Extra training data for "ball": kids draw patterned balls, not plain circles.
-    # prepare_data.py merges these into the "circle" class (see MERGE_INTO there).
+    # Extra training data: kids draw many kinds of one thing. prepare_data.py merges
+    # these into one class each (see MERGE_INTO there).
     "soccer ball": "ball (merged into circle)",
     "basketball": "ball (merged into circle)",
+    "speedboat": "boat (merged into sailboat)",
+    "canoe": "boat (merged into sailboat)",
+    "cruise ship": "boat (merged into sailboat)",
+    "palm tree": "tree (merged into tree)",
 }
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
