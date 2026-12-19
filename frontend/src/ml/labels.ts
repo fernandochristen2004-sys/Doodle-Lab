@@ -1,7 +1,8 @@
 /**
  * How each model class appears in the game. The model knows Quick, Draw!
  * category names; some become a different game object (a drawn circle is a
- * ball, a zigzag is a spring, a line is a ramp).
+ * ball, a zigzag is a spring, a line is a ramp, a sailboat is any boat).
+ * The "circle" class is trained on circles, soccer balls and basketballs.
  */
 export interface GameLabel {
   name: string; // what the player sees
@@ -21,6 +22,15 @@ export const GAME_LABELS: Record<string, GameLabel> = {
   skateboard: { name: "skateboard", emoji: "🛹" },
   truck: { name: "truck", emoji: "🚚" },
   zigzag: { name: "spring", emoji: "🌀" },
+  // Week 3: eight more objects (the model learns them in the next retraining)
+  butterfly: { name: "butterfly", emoji: "🦋" },
+  cloud: { name: "cloud", emoji: "☁️" },
+  fish: { name: "fish", emoji: "🐟" },
+  "flying saucer": { name: "flying saucer", emoji: "🛸" },
+  sailboat: { name: "boat", emoji: "⛵" },
+  star: { name: "star", emoji: "⭐" },
+  train: { name: "train", emoji: "🚂" },
+  tree: { name: "tree", emoji: "🌲" },
 };
 
 /** Shown for drawings the model isn't sure about. */
