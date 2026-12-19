@@ -22,7 +22,7 @@ export const GAME_LABELS: Record<string, GameLabel> = {
   skateboard: { name: "skateboard", emoji: "🛹" },
   truck: { name: "truck", emoji: "🚚" },
   zigzag: { name: "spring", emoji: "🌀" },
-  // Week 3: eight more objects (the model learns them in the next retraining)
+  // Week 3: more objects (the model learns them in the next retraining)
   butterfly: { name: "butterfly", emoji: "🦋" },
   cloud: { name: "cloud", emoji: "☁️" },
   fish: { name: "fish", emoji: "🐟" },
@@ -31,6 +31,10 @@ export const GAME_LABELS: Record<string, GameLabel> = {
   star: { name: "star", emoji: "⭐" },
   train: { name: "train", emoji: "🚂" },
   tree: { name: "tree", emoji: "🌲" },
+  // Scenery kids draw all the time
+  flower: { name: "flower", emoji: "🌸" },
+  moon: { name: "moon", emoji: "🌙" },
+  sun: { name: "sun", emoji: "☀️" },
 };
 
 /** Shown for drawings the model isn't sure about. */

@@ -44,6 +44,11 @@ CATEGORIES = {
     "cloud": "bouncy cloud in the sky",
     "tree": "fixed bumper",
     "star": "pinball bumper",
+    # Scenery kids draw all the time. Without these, a sun (a circle with rays) would be
+    # recognized as a ball or a star and bounce around the level.
+    "flower": "planted, sways",
+    "sun": "stays in the sky",
+    "moon": "stays in the sky",
     # Extra training data: kids draw many kinds of one thing. prepare_data.py merges
     # these into one class each (see MERGE_INTO there).
     "soccer ball": "ball (merged into circle)",
