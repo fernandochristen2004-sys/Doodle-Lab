@@ -2,14 +2,56 @@
 
 ## Current model
 
-`render-v2-28px` (Run 2): **97.2% top-1, 99.7% top-3** on 36,000 test drawings.
-On 62 of my own drawings: **88.7% top-1, 96.8% top-3** (see "Evaluation on my own drawings").
+`v3-23classes` (Run 3): **95.9% top-1, 99.4% top-3** on 69,000 test drawings, 23 classes.
+On 117 of my own drawings: **87.2% top-1, 97.4% top-3** (see "Evaluation on my own drawings").
 Exported to `frontend/public/models/sketch_cnn.onnx`.
 Notebook: `ml/notebooks/doodle_lab_train.ipynb`.
 
 ---
 
-## Run 2: render-v2-28px (current)
+## Run 3: v3-23classes (current)
+
+**Why this run exists:** the game grew from 12 to 23 objects (more variety for testing with
+children), and Week 1's evaluation showed the "ball" class needed real balls, not just circles.
+
+**Changes from Run 2** (model, renderer and training settings unchanged):
+- 11 new classes: flying saucer, train, sailboat (boat), fish, butterfly, cloud, tree, star,
+  flower, sun, moon. Rocket was planned but isn't a Quick, Draw! category.
+- Merged classes, so each game object covers the ways kids draw it, with an equal share from
+  each source so every class still has 30,000 drawings:
+  - circle (ball) = circle + soccer ball + basketball (10,000 each)
+  - sailboat (boat) = sailboat + speedboat + canoe + cruise ship (7,500 each)
+  - tree = tree + palm tree (15,000 each)
+- Data: 23 classes x 30,000 = 690,000 drawings, 80/10/10 split (seed 42)
+
+**Results:**
+- **Test: 95.95% top-1, 99.42% top-3** (best epoch 15). Run 2 (12 classes): 97.22% / 99.70%.
+  Almost twice the classes for 1.3 points of top-1.
+- Per-class (worst): moon 85.7%, truck 89.6%, car 93.5%, train 93.7%
+- Best: bicycle 98.8%, sun 98.7%, zigzag 98.4%, line 98.2%, fish 98.2%
+
+**Top confusions** (of 3,000 test drawings each):
+- moon -> circle 372
+- truck -> car 149, car -> truck 143, train -> truck 117, truck -> train 94
+
+**Notes:**
+- Moon -> circle: many Quick, Draw! players drew a full moon, which is just a circle, so this is
+  ambiguous even for a person. It's high-cost in the game (a moon stays in the sky, a ball
+  bounces). Planned fix in the game logic: a "moon" that is a complete round circle is treated
+  as a ball (kids' moons are usually crescents, and my 5 crescents were 5/5).
+- Car/truck/train confusions are low-cost: all three are heavy wheeled vehicles in the game.
+- Balloon/parachute, the high-cost pair from Run 2, is no longer in the top confusions.
+- About 290k parameters (288k before) and still 1.16 MB: only the last layer grows with more classes.
+
+**Export to ONNX:**
+- 1.16 MB, opset 17
+- ONNX vs PyTorch on all 69,000 test drawings: same prediction on 100.00%, max logit difference 2.3e-05
+- Python CPU inference: 0.35 ms median per drawing
+- 46 parity samples (2 per class): 45/46 correct; the browser matches Python on all of them (Vitest)
+
+---
+
+## Run 2: render-v2-28px (replaced by Run 3)
 
 **Why this run exists:** while porting the image renderer to TypeScript for the
 browser, I found that PIL's line drawing (used in Run 1) can't be reproduced in a
@@ -80,6 +122,37 @@ Used PIL to draw strokes, which the browser can't reproduce exactly (see Run 2).
 
 ## Evaluation on my own drawings
 
+117 drawings by me (5 per object, car and ball 6), drawn quickly like a player would, labeled
+with the test kit and scored with `ml/scripts/eval_drawings.py` on the exported ONNX model.
+File: `data/eval/my_drawings.json`. Grid: `docs/images/my_drawings_eval.png`.
+
+### Run 3 (23 classes, current)
+
+- **Top-1: 87.2% (102/117), top-3: 97.4% (114/117)** vs 95.9% / 99.4% on the Quick, Draw! test set
+- **The original 12 objects: 91.9% (57/62)**, up from 88.7% with Run 2, despite the model
+  having 23 classes to choose from
+- **Ball: 6/6, up from 2/6.** Adding soccer balls and basketballs fixed the Week 1 label mismatch
+- The 11 new objects: 81.8% (45/55). Weakest: tree 2/5, butterfly 3/5, fish 3/5, flying saucer 3/5
+- Mistakes (true -> predicted, confidence):
+  - tree -> star 61%, tree -> flying saucer 93%, tree -> butterfly 68%
+  - butterfly -> airplane 68%, butterfly -> flower 96%
+  - fish -> butterfly 84%, fish -> star 89%
+  - flying saucer -> airplane 36%, flying saucer -> zigzag 39%
+  - sailboat -> train 91%, airplane -> sailboat 77%, parachute -> tree 47%
+  - skateboard -> cannon 61%, truck -> car 99%, zigzag -> star 100%
+- 7 of the 15 mistakes had confidence under 70%, so the "is it X or Y?" prompt would catch them
+- The browser's saved guesses were made with the old model when I drew, so "Python agrees with
+  the browser" (54/117) isn't a parity check this time; parity is covered by the 46 Vitest samples.
+
+**What I learned:**
+- The gap between the dataset (95.9%) and my drawings (87.2%) is mostly in the new objects,
+  where my drawings differ more from Quick, Draw!'s style (for example my trees were confused
+  with stars, butterflies and flying saucers). Testing with children will show whether real
+  players have the same gap, and stroke augmentation is the planned way to close it.
+- Merging categories works: ball went from 2/6 to 6/6 without hurting the other classes.
+
+### Run 2 (12 classes, replaced)
+
 62 drawings by me (about 5 per object, drawn quickly, like a player would), labeled with the
 test kit in the app and scored with `ml/scripts/eval_drawings.py` on the exported ONNX model
 (Run 2). File: `data/eval/my_drawings.json`. Grid: `docs/images/my_drawings_eval.png`.
@@ -112,7 +185,8 @@ mapped to "ball".
 
 ## Next experiments
 
-- Add Quick, Draw! "soccer ball" + "basketball" as extra training data for "ball"
+- ~~Add Quick, Draw! "soccer ball" + "basketball" as extra training data for "ball"~~ done in Run 3 (ball 2/6 -> 6/6)
+- Measure accuracy on children's drawings (the planned test with 20 kids)
 - 64x64 input (detailed drawings like bicycles smudge at 28x28)
 - Wider model (`--width 48`)
 - Stroke augmentation (jitter, rotation, dropped strokes) to reduce overfitting
