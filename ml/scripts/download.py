@@ -5,8 +5,9 @@ and keeps only the first N drawings that the original game recognized, so we
 never have to download the full (very large) files.
 
 Usage (from the repo root):
-    python ml/scripts/download.py                                 # all categories, 30k each
-    python ml/scripts/download.py --limit 100 --categories car    # quick test
+    python ml/scripts/download.py                         # all categories, 30k each
+                                                          # (categories already downloaded are skipped)
+    python ml/scripts/download.py --limit 100 --categories car   # quick test
 
 Data: Google Creative Lab, Quick, Draw! dataset (CC BY 4.0).
 """
@@ -34,6 +35,19 @@ CATEGORIES = {
     "circle": "ball",
     "zigzag": "spring",
     "line": "ramp / platform",
+    # Week 3: eight more objects for more variety (rocket isn't in Quick, Draw!)
+    "flying saucer": "hovers, tractor beam",
+    "train": "heavy, unstoppable",
+    "sailboat": "boat, glides",
+    "fish": "swims in a wave",
+    "butterfly": "flutters",
+    "cloud": "bouncy cloud in the sky",
+    "tree": "fixed bumper",
+    "star": "pinball bumper",
+    # Extra training data for "ball": kids draw patterned balls, not plain circles.
+    # prepare_data.py merges these into the "circle" class (see MERGE_INTO there).
+    "soccer ball": "ball (merged into circle)",
+    "basketball": "ball (merged into circle)",
 }
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
